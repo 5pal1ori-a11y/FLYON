@@ -209,13 +209,20 @@ struct TimetableView: View {
                 )
             case .loaded:
                 let entries = app.periods(on: model.selectedDay, weekEntries: model.weekEntries)
-                if entries.isEmpty {
+                if entries.isEmpty && model.weekEntries.isEmpty {
+                    // 학교가 이번 주 시간표를 등록하지 않은 경우: 직접 입력할 수 있게 한다.
                     SDStateMessage(
                         systemImage: "calendar.badge.exclamationmark",
                         title: "등록된 시간표가 없어요",
-                        message: "방학이나 휴업일이거나, 학교에서 아직 등록하지 않았을 수 있어요.",
+                        message: "방학이거나 학교에서 아직 등록하지 않았을 수 있어요.",
                         retryTitle: "직접 입력하기",
-                        retry: model.weekEntries.isEmpty ? { edit(period: 1, schoolSubject: nil) } : nil
+                        retry: { edit(period: 1, schoolSubject: nil) }
+                    )
+                } else if entries.isEmpty {
+                    SDStateMessage(
+                        systemImage: "moon.zzz",
+                        title: "수업이 없는 날이에요",
+                        message: "공휴일이나 휴업일일 수 있어요."
                     )
                 } else {
                     TimelineView(.everyMinute) { context in
