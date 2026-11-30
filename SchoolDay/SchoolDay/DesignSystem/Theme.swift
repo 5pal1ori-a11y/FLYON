@@ -81,8 +81,12 @@ enum SubjectColor {
     /// 사용자가 색을 골랐으면 그 색, 아니면 과목명으로 정한 색
     static func tone(index: Int?, subject: String) -> SDTone {
         if let index, palette.indices.contains(index) { return palette[index] }
-        let sum = subject.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % 9973 }
-        return palette[sum % palette.count]
+        // 과목명을 고르게 흩어 주는 해시(FNV-1a). 실행할 때마다 같은 값이 나온다.
+        var hash: UInt32 = 2_166_136_261
+        for scalar in subject.unicodeScalars {
+            hash = (hash ^ scalar.value) &* 16_777_619
+        }
+        return palette[Int(hash % UInt32(palette.count))]
     }
 }
 
