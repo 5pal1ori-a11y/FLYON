@@ -73,7 +73,13 @@ struct SchoolSearchView: View {
         .task(id: "\(model.searchKey)#\(retryCount)") {
             await model.search(repository: app.repository)
         }
-        .onAppear { isSearchFocused = model.trimmedQuery.isEmpty }
+        .onAppear {
+            if DebugScreenshot.screen == "search", model.query.isEmpty {
+                model.query = "서울고등"
+            } else {
+                isSearchFocused = model.trimmedQuery.isEmpty
+            }
+        }
     }
 
     private var searchField: some View {

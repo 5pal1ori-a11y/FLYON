@@ -111,6 +111,9 @@ struct ScheduleView: View {
         .sheet(isPresented: $isAddingEvent) {
             AddEventSheet(initialDate: model.selectedDate)
         }
+        .onAppear {
+            if DebugScreenshot.screen == "schedule-add" { isAddingEvent = true }
+        }
     }
 
     // MARK: 월간 달력

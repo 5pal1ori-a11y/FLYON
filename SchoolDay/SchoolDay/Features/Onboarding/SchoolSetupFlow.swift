@@ -39,6 +39,14 @@ struct SchoolSetupFlow: View {
                     }
                 }
         }
+        .onAppear {
+            // 스크린샷 모드(디버그 전용)
+            switch DebugScreenshot.screen {
+            case "search": path = [.search]
+            case "info": path = [.search, .info(DebugScreenshot.school)]
+            default: break
+            }
+        }
     }
 
     @ViewBuilder

@@ -1,0 +1,103 @@
+name: 스쿨데이 screenshots
+
+# 시뮬레이터에서 스쿨데이(디버그 빌드)를 띄워 주요 화면을 캡처한다. 화면 속 데이터는 나이스 실제 응답이다.
+# 수동 실행: Actions 탭 > 스쿨데이 screenshots > Run workflow
+# 결과는 schoolday-screenshots 브랜치와 artifacts
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd SchoolDay && xcodegen generate
+
+      - name: Build for simulator (Debug, no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SchoolDay/SchoolDay.xcodeproj \
+            -scheme SchoolDay \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | tail -5
+
+      - name: Boot simulator and capture
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+          c = c or [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'SchoolDay.app' | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+
+          shoot() {  # $1 파일 이름, $2 화면 이름
+            xcrun simctl terminate "$UDID" "$BID" || true
+            xcrun simctl launch "$UDID" "$BID" -screenshotScreen "$2"
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "shots/${MODE}-$1.png"
+          }
+
+          MODE=light
+          xcrun simctl ui "$UDID" appearance light
+          shoot 01-welcome welcome
+          shoot 02-search search
+          shoot 03-info info
+          shoot 04-home home
+          shoot 05-home-bottom home-bottom
+          shoot 06-timetable timetable
+          shoot 07-timetable-edit timetable-edit
+          shoot 08-timetable-share timetable-share
+          shoot 09-meal meal
+          shoot 10-meal-weekly meal-weekly
+          shoot 11-schedule schedule
+          shoot 12-schedule-add schedule-add
+          shoot 13-notifications notifications
+          shoot 14-school-info school-info
+          shoot 15-my my
+          MODE=dark
+          xcrun simctl ui "$UDID" appearance dark
+          shoot 01-home home
+          shoot 02-timetable timetable
+          shoot 03-meal meal
+          shoot 04-schedule schedule
+          shoot 05-my my
+          ls -la shots
+
+      - name: Push screenshots to schoolday-screenshots branch
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "out/$(basename "${f%.png}").jpg" >/dev/null; done
+          cd out
+          git init -q -b schoolday-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "스쿨데이 screenshots (run ${{ github.run_id }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" schoolday-screenshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schoolday-screenshots
+          path: shots/*.png
+          retention-days: 7

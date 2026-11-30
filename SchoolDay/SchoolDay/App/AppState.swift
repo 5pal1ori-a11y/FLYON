@@ -50,6 +50,30 @@ final class AppState {
         dislikedDishes = Set(defaults.stringArray(forKey: Key.dislikedDishes) ?? [])
         customEvents = Self.decode(defaults.data(forKey: Key.customEvents)) ?? []
         notificationSettings = Self.decode(defaults.data(forKey: Key.notificationSettings)) ?? NotificationSettings()
+        applyScreenshotMode()
+    }
+
+    /// 스크린샷 모드(디버그 전용)일 때 학교와 시작 화면을 맞춘다. 저장하지는 않는다.
+    private func applyScreenshotMode() {
+        guard let screen = DebugScreenshot.screen else { return }
+        if DebugScreenshot.isOnboarding {
+            profile = nil
+            return
+        }
+        profile = StudentProfile(school: DebugScreenshot.school, grade: 1, classNumber: "1", number: nil)
+        periodSettings = .default(for: .high)
+        switch screen {
+        case "timetable", "timetable-edit", "timetable-share": selectedTab = .timetable
+        case "meal": selectedTab = .meal
+        case "meal-weekly":
+            selectedTab = .meal
+            mealMode = .weekly
+        case "my": selectedTab = .my
+        case "schedule", "schedule-add": homePath = [.schedule]
+        case "notifications": homePath = [.notifications]
+        case "school-info": homePath = [.schoolInfo]
+        default: break
+        }
     }
 
     var colorScheme: ColorScheme? {

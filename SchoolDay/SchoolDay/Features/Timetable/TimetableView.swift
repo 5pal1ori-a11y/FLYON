@@ -128,6 +128,16 @@ struct TimetableView: View {
                     .accessibilityLabel("시간표 메뉴")
                 }
             }
+            .task {
+                // 스크린샷 모드(디버그 전용): 데이터를 받은 뒤 수정·공유 화면을 연다.
+                guard let screen = DebugScreenshot.screen, screen.hasPrefix("timetable-") else { return }
+                try? await Task.sleep(for: .seconds(4))
+                if screen == "timetable-edit" {
+                    edit(period: 3, schoolSubject: schoolSubject(period: 3))
+                } else if screen == "timetable-share" {
+                    isSharing = true
+                }
+            }
             .sheet(item: $editTarget) { target in
                 PeriodEditSheet(target: target)
             }

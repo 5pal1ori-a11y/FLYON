@@ -34,6 +34,7 @@ struct HomeView: View {
                 .padding(.horizontal, SDSpace.xl)
                 .padding(.bottom, SDSpace.xxl)
             }
+            .defaultScrollAnchor(DebugScreenshot.screen == "home-bottom" ? .bottom : .top)
             .background(Color.sdBackground)
             .toolbar(.hidden, for: .navigationBar)
             .refreshable {
