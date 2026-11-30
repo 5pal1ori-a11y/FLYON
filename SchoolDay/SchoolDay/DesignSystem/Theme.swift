@@ -86,7 +86,8 @@ enum SubjectColor {
         for scalar in subject.unicodeScalars {
             hash = (hash ^ scalar.value) &* 16_777_619
         }
-        return palette[Int(hash % UInt32(palette.count))]
+        // 아래쪽 비트는 "…2"처럼 끝 글자가 같은 과목끼리 몰리므로 위쪽 비트를 쓴다.
+        return palette[Int((hash >> 8) % UInt32(palette.count))]
     }
 }
 
