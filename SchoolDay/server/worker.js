@@ -4,9 +4,8 @@
 //   앱  →  https://<worker 주소>/hub/mealServiceDietInfo?...  →  open.neis.go.kr
 //
 // 배포:
-//   npx wrangler deploy
-//   npx wrangler secret put NEIS_KEY     (인증키는 코드·저장소에 적지 않는다)
-//   또는 Cloudflare 대시보드 > Workers > schoolday-neis > 설정 > 변수 및 비밀 에서 NEIS_KEY 를 "비밀"로 추가
+//   Cloudflare API 또는 wrangler 로 배포. KV 네임스페이스 "schoolday-neis-config" 를 CONFIG 로 연결한다.
+//   인증키는 코드·저장소에 적지 않는다. KV(CONFIG)의 NEIS_KEY 항목, 또는 비밀 변수 NEIS_KEY 에 둔다.
 // 배포 후 앱의 NEIS_BASE_URL 을 https://<worker 주소>/hub 로 바꾼다.
 
 const NEIS = "https://open.neis.go.kr/hub";
@@ -30,11 +29,20 @@ function json(body, status = 200, extra = {}) {
   });
 }
 
+// 인증키는 비밀 변수 NEIS_KEY, 없으면 KV(CONFIG)에 저장된 값을 쓴다.
+let memo = { key: "", at: 0 };
+async function readKey(env) {
+  if (env.NEIS_KEY) return env.NEIS_KEY;
+  if (!env.CONFIG) return "";
+  if (Date.now() - memo.at < 60000) return memo.key;
+  memo = { key: (await env.CONFIG.get("NEIS_KEY")) || "", at: Date.now() };
+  return memo.key;
+}
+
 export default {
   async fetch(request, env, ctx) {
-    if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
-
     const url = new URL(request.url);
+    if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
     const service = url.pathname.replace(/^\/hub\//, "").replace(/^\//, "");
     const rule = SERVICES[service];
     if (!rule) return json({ error: "not_found" }, 404);
@@ -51,7 +59,8 @@ export default {
 
     // 인증키(NEIS_KEY)가 아직 등록되지 않았으면 키 없는 샘플 호출(요청당 5건)로 그대로 전달한다.
     // 이때는 캐시하지 않아, 키를 등록하는 즉시 전체 데이터가 내려간다.
-    const hasKey = Boolean(env.NEIS_KEY);
+    const neisKey = await readKey(env);
+    const hasKey = Boolean(neisKey);
 
     // 캐시 키에는 인증키가 들어가지 않도록 KEY를 붙이기 전 주소를 쓴다.
     const cacheKey = new Request(upstream.toString());
@@ -59,7 +68,7 @@ export default {
     if (hasKey) {
       const cached = await cache.match(cacheKey);
       if (cached) return cached;
-      upstream.searchParams.set("KEY", env.NEIS_KEY);
+      upstream.searchParams.set("KEY", neisKey);
     }
     let response;
     try {

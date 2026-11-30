@@ -28,15 +28,9 @@ open SchoolDay.xcodeproj
 프록시(`server/worker.js`, Cloudflare Workers `schoolday-neis`)가 키를 붙여 나이스로 전달한다.
 
 - 프록시 주소: `https://schoolday-neis.tyopal18.workers.dev/hub`
-- 프록시에 `NEIS_KEY`가 **없으면** 키 없는 샘플 호출로 전달되어 요청당 5건까지만 내려온다. 앱에는 "일부 정보만 불러올 수 있어요" 안내가 뜬다.
-- `NEIS_KEY`를 등록하면 앱을 다시 빌드하지 않아도 바로 전체 데이터가 내려온다.
-
-인증키 등록 순서:
-
-1. [나이스 교육정보 개방 포털](https://open.neis.go.kr)에 가입하고 인증키를 신청한다.
-2. Cloudflare 대시보드 > Workers & Pages > `schoolday-neis` > 설정 > 변수 및 비밀 에서 이름 `NEIS_KEY`, 유형 **비밀**로 키를 추가하고 배포한다.
-   (또는 `server/` 폴더에서 `npx wrangler secret put NEIS_KEY`)
-3. 키는 코드·저장소·채팅 어디에도 적지 않는다.
+- 인증키는 프록시의 KV 네임스페이스 `schoolday-neis-config`(항목 `NEIS_KEY`)에 등록되어 있다. 코드·저장소에는 없다.
+- 키를 바꾸려면 Cloudflare 대시보드 > 스토리지 > KV > `schoolday-neis-config` 에서 `NEIS_KEY` 값을 고친다. (반영까지 최대 1분)
+- 키가 없거나 지워지면 키 없는 샘플 호출로 전달되어 요청당 5건까지만 내려오고, 앱에 "일부 정보만 불러올 수 있어요" 안내가 뜬다.
 
 ## 구조
 
