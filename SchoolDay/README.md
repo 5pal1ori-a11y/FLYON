@@ -22,21 +22,21 @@ open SchoolDay.xcodeproj
 `.xcodeproj`와 `Info.plist`는 `project.yml`에서 만들어지므로 저장소에 넣지 않는다.
 실기기에서 돌리려면 Xcode의 Signing & Capabilities에서 Team을 고르고, 번들 ID(`com.schoolday.app`)를 본인 것으로 바꾼다.
 
-## NEIS 인증키와 프록시 (출시 전 필수)
+## NEIS 인증키와 프록시
 
-앱 소스에는 인증키를 넣지 않는다. 앱은 `NEIS_BASE_URL`(project.yml)로만 요청한다.
+앱 소스에는 인증키를 넣지 않는다. 앱은 `NEIS_BASE_URL`(project.yml)이 가리키는 프록시로만 요청하고,
+프록시(`server/worker.js`, Cloudflare Workers `schoolday-neis`)가 키를 붙여 나이스로 전달한다.
 
-| 상태 | NEIS_BASE_URL | 동작 |
-| --- | --- | --- |
-| 지금 기본값 | `https://open.neis.go.kr/hub` | 키 없는 샘플 호출. **요청당 5건까지만** 내려와 시간표·급식·일정이 일부만 보이고, 앱에 "일부 정보만 불러올 수 있어요" 안내가 뜬다. |
-| 출시용 | `https://<worker 주소>/hub` | `server/worker.js` 프록시가 키를 붙여 전체 데이터를 내려준다. |
+- 프록시 주소: `https://schoolday-neis.tyopal18.workers.dev/hub`
+- 프록시에 `NEIS_KEY`가 **없으면** 키 없는 샘플 호출로 전달되어 요청당 5건까지만 내려온다. 앱에는 "일부 정보만 불러올 수 있어요" 안내가 뜬다.
+- `NEIS_KEY`를 등록하면 앱을 다시 빌드하지 않아도 바로 전체 데이터가 내려온다.
 
-프록시 배포 순서:
+인증키 등록 순서:
 
-1. [나이스 교육정보 개방 포털](https://open.neis.go.kr)에서 인증키를 발급받는다.
-2. `server/` 폴더에서 `npx wrangler secret put NEIS_KEY` 로 키를 등록한다. (코드·저장소에 적지 않는다)
-3. `npx wrangler deploy` 로 배포하고, 나온 주소를 `project.yml`의 `NEIS_BASE_URL`에 `/hub`를 붙여 넣는다.
-4. `xcodegen generate` 를 다시 실행한다.
+1. [나이스 교육정보 개방 포털](https://open.neis.go.kr)에 가입하고 인증키를 신청한다.
+2. Cloudflare 대시보드 > Workers & Pages > `schoolday-neis` > 설정 > 변수 및 비밀 에서 이름 `NEIS_KEY`, 유형 **비밀**로 키를 추가하고 배포한다.
+   (또는 `server/` 폴더에서 `npx wrangler secret put NEIS_KEY`)
+3. 키는 코드·저장소·채팅 어디에도 적지 않는다.
 
 ## 구조
 
@@ -83,4 +83,3 @@ docs/LEGAL.md     출시 전 법적 점검 사항
 - 버전 **5.0**. FLYON 앱 레코드(`com.flight.flyon`)의 TestFlight 자리를 다른 앱들과 함께 쓴다. App Store에 정식 출시할 때는 스쿨데이 전용 번들 ID와 앱 레코드가 필요하다.
 - `.github/workflows/schoolday-build-check.yml` — `SchoolDay/**` 가 바뀌면 시뮬레이터용으로 컴파일만 확인한다.
 - `.github/workflows/testflight-schoolday.yml` — Actions 탭에서 수동 실행. 빌드 번호는 `60000 + 실행 번호`.
-- `NEIS_BASE_URL` 기본값은 키 없는 샘플 호출이다. 프록시를 배포하기 전까지 TestFlight 빌드에서도 요청당 5건만 보인다.

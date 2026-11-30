@@ -37,6 +37,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        # NEIS 인증키는 앱에 넣지 않는다. 출시용은 server/ 프록시 주소(…/hub)를 빌드 시 주입한다.
-        # 기본값은 키 없는 NEIS 샘플 호출이라 요청당 5건까지만 내려온다.
-        NEIS_BASE_URL: "https://open.neis.go.kr/hub"
+        # NEIS 인증키는 앱에 넣지 않는다. server/worker.js 프록시(Cloudflare Workers)가 키를 붙여 전달한다.
+        # 프록시에 NEIS_KEY 비밀이 등록되기 전에는 요청당 5건까지만 내려온다.
+        NEIS_BASE_URL: "https://schoolday-neis.tyopal18.workers.dev/hub"
