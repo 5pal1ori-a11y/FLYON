@@ -3,6 +3,7 @@ import SwiftUI
 enum HomeRoute: Hashable {
     case schedule
     case schoolInfo
+    case notifications
 }
 
 struct HomeView: View {
@@ -19,7 +20,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: Binding(get: { app.homePath }, set: { app.homePath = $0 })) {
             ScrollView {
                 VStack(alignment: .leading, spacing: SDSpace.l) {
                     header
@@ -49,6 +50,7 @@ struct HomeView: View {
                 switch route {
                 case .schedule: ScheduleView(profile: profile)
                 case .schoolInfo: SchoolInfoView(school: profile.school)
+                case .notifications: NotificationSettingsView()
                 }
             }
         }
@@ -57,21 +59,33 @@ struct HomeView: View {
     // MARK: 상단
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: SDSpace.xs) {
-            Text(SDCalendar.string(today, "M월 d일 EEEE"))
-                .font(.sdCaptionStrong)
-                .foregroundStyle(Color.sdSubText)
-            Text(greeting)
-                .font(.sdScreenTitle)
-                .foregroundStyle(Color.sdText)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("\(profile.school.name) · \(profile.classLabel)")
-                .font(.sdCaption)
-                .foregroundStyle(Color.sdSubText)
+        HStack(alignment: .top, spacing: SDSpace.s) {
+            VStack(alignment: .leading, spacing: SDSpace.xs) {
+                Text(SDCalendar.string(today, "M월 d일 EEEE"))
+                    .font(.sdCaptionStrong)
+                    .foregroundStyle(Color.sdSubText)
+                Text(greeting)
+                    .font(.sdScreenTitle)
+                    .foregroundStyle(Color.sdText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("\(profile.school.name) · \(profile.classLabel)")
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            NavigationLink(value: HomeRoute.notifications) {
+                Image(systemName: app.notificationSettings.isAnyEnabled ? "bell.fill" : "bell")
+                    .font(.title3)
+                    .foregroundStyle(Color.sdText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("알림 설정")
         }
         .padding(.top, SDSpace.l)
         .padding(.bottom, SDSpace.xs)
-        .accessibilityElement(children: .combine)
     }
 
     private var greeting: String {
@@ -101,7 +115,8 @@ struct HomeView: View {
                         systemImage: "exclamationmark.triangle", title: "시간표를 불러오지 못했어요",
                         message: message, retry: { retryCount += 1 }
                     )
-                case .loaded(let entries):
+                case .loaded(let weekEntries):
+                    let entries = app.periods(on: today, weekEntries: weekEntries)
                     if entries.isEmpty {
                         SDStateMessage(
                             systemImage: "moon.zzz",
@@ -117,7 +132,7 @@ struct HomeView: View {
                             VStack(spacing: 0) {
                                 ForEach(entries) { entry in
                                     PeriodRow(
-                                        entry: entry,
+                                        item: entry,
                                         timeLabel: app.periodSettings.label(for: entry.period),
                                         status: statuses[entry.period] ?? .normal
                                     )
@@ -156,7 +171,7 @@ struct HomeView: View {
                 case .loaded:
                     if let meal = todayMeal {
                         VStack(alignment: .leading, spacing: SDSpace.s) {
-                            ForEach(meal.dishes) { DishRow(dish: $0) }
+                            ForEach(meal.dishes) { DishRow(dish: $0, mark: app.mark(for: $0.name)) }
                         }
                         mealFacts(meal)
                     } else {
@@ -237,7 +252,10 @@ struct HomeView: View {
                         systemImage: "exclamationmark.triangle", title: "일정을 불러오지 못했어요",
                         message: message, retry: { retryCount += 1 }
                     )
-                case .loaded(let events):
+                case .loaded(let schoolEvents):
+                    let ymd = SDCalendar.ymd(today)
+                    let events = (schoolEvents + app.customEvents.filter { $0.date >= ymd })
+                        .sorted { ($0.date, $0.name) < ($1.date, $1.name) }
                     if events.isEmpty {
                         SDStateMessage(systemImage: "calendar", title: "다가오는 일정이 없어요")
                     } else {

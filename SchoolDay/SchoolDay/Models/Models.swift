@@ -187,10 +187,11 @@ struct PeriodSettings: Codable, Hashable {
 // MARK: - 학사일정
 
 enum EventKind: String, Codable, Hashable {
-    case holiday, dayOff, vacation, exam, event
+    case holiday, dayOff, vacation, exam, event, personal
 
     var title: String {
         switch self {
+        case .personal: return "내 일정"
         case .holiday: return "공휴일"
         case .dayOff: return "휴업일"
         case .vacation: return "방학·개학"
@@ -209,11 +210,15 @@ struct SchoolEvent: Codable, Hashable, Identifiable {
     let dayType: String
     /// 해당 행사가 적용되지 않는 학년 (NEIS 학년별 YN이 "N"인 학년)
     let excludedGrades: [Int]
+    /// 사용자가 직접 등록한 일정이면 값이 있다. (NEIS 일정은 nil)
+    var customID: UUID? = nil
 
-    var id: String { "\(date)-\(name)" }
+    var id: String { customID?.uuidString ?? "\(date)-\(name)" }
+    var isCustom: Bool { customID != nil }
 
     /// 색상 구분용 분류. dayType은 NEIS 값 그대로, 나머지는 행사명 키워드로 판단한다.
     var kind: EventKind {
+        if isCustom { return .personal }
         if dayType == "공휴일" { return .holiday }
         if name.contains("방학") || name.contains("개학") { return .vacation }
         if name.contains("고사") || name.contains("시험") || name.contains("평가") { return .exam }
@@ -258,5 +263,46 @@ enum LoadState<Value> {
     var value: Value? {
         if case .loaded(let value) = self { return value }
         return nil
+    }
+}
+
+// MARK: - 사용자가 직접 입력한 데이터 (기기에만 저장)
+
+/// 요일·교시별 시간표 수정. 학교(NEIS) 정보 위에 덮어쓴다.
+struct TimetableEdit: Codable, Hashable {
+    var subject: String
+    var memo: String
+    var colorIndex: Int?
+}
+
+/// 화면에 그리는 한 교시. 학교 정보와 직접 수정한 내용을 합친 결과.
+struct DisplayPeriod: Identifiable, Hashable {
+    let period: Int
+    let subject: String
+    let memo: String
+    /// 사용자가 직접 수정했는지 (false면 학교가 나이스에 등록한 정보)
+    let isEdited: Bool
+    let colorIndex: Int?
+    var id: Int { period }
+}
+
+enum DishMark {
+    case none, favorite, disliked
+}
+
+struct NotificationSettings: Codable, Hashable {
+    var morningTimetable = false
+    var meal = false
+    var eveningTimetable = false
+    var exam = false
+    var schoolEvent = false
+    var customEvent = false
+    /// 아침 알림 시각 (자정부터 분)
+    var morningMinutes = 7 * 60 + 30
+    /// 저녁 알림 시각 (자정부터 분)
+    var eveningMinutes = 20 * 60
+
+    var isAnyEnabled: Bool {
+        morningTimetable || meal || eveningTimetable || exam || schoolEvent || customEvent
     }
 }

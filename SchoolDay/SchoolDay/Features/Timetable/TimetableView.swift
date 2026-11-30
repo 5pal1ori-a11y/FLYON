@@ -43,10 +43,7 @@ final class TimetableViewModel {
         selectedDay = day
     }
 
-    func entries(on day: Date) -> [TimetableEntry] {
-        let ymd = SDCalendar.ymd(day)
-        return (state.value ?? []).filter { $0.date == ymd }
-    }
+    var weekEntries: [TimetableEntry] { state.value ?? [] }
 
     func load(profile: StudentProfile, repository: SchoolRepository, force: Bool) async {
         let requestedWeek = weekStart
@@ -71,6 +68,9 @@ struct TimetableView: View {
     @Environment(AppState.self) private var app
     @State private var model = TimetableViewModel()
     @State private var retryCount = 0
+    @State private var editTarget: PeriodEditTarget?
+    @State private var isSharing = false
+    @State private var isConfirmingReset = false
 
     private var reloadKey: String {
         "\(profile.cacheKey)|\(app.refreshToken)|\(SDCalendar.ymd(model.weekStart))|\(retryCount)"
@@ -91,7 +91,7 @@ struct TimetableView: View {
                     if model.isStale { SDNotice(kind: .stale) }
                     if model.isTruncated { SDNotice(kind: .truncated) }
                     dayCard
-                    Text("과목은 학교가 나이스에 등록한 정보예요. 수업 시간은 MY에서 설정한 값으로 계산해요.")
+                    Text("과목은 학교가 나이스에 등록한 정보예요. 연필 표시는 직접 수정한 과목이에요. 수업 시간은 MY에서 설정한 값으로 계산해요.")
                         .font(.sdCaption)
                         .foregroundStyle(Color.sdSubText)
                         .padding(.horizontal, SDSpace.xs)
@@ -108,7 +108,57 @@ struct TimetableView: View {
                 await model.load(profile: profile, repository: app.repository, force: false)
             }
             .sensoryFeedback(.selection, trigger: model.selectedDay)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button {
+                            isSharing = true
+                        } label: {
+                            Label("시간표 공유", systemImage: "square.and.arrow.up")
+                        }
+                        Button(role: .destructive) {
+                            isConfirmingReset = true
+                        } label: {
+                            Label("직접 수정한 내용 초기화", systemImage: "arrow.counterclockwise")
+                        }
+                        .disabled(app.timetableEdits.isEmpty)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("시간표 메뉴")
+                }
+            }
+            .sheet(item: $editTarget) { target in
+                PeriodEditSheet(target: target)
+            }
+            .sheet(isPresented: $isSharing) {
+                TimetableShareSheet(
+                    title: "\(profile.school.name) \(profile.classLabel)",
+                    days: model.days,
+                    columns: model.days.map { app.periods(on: $0, weekEntries: model.weekEntries) },
+                    settings: app.periodSettings
+                )
+            }
+            .confirmationDialog(
+                "직접 수정한 시간표를 모두 지울까요?", isPresented: $isConfirmingReset, titleVisibility: .visible
+            ) {
+                Button("초기화", role: .destructive) { app.resetTimetableEdits() }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("학교가 나이스에 등록한 시간표로 돌아가요.")
+            }
         }
+    }
+
+    private func edit(period: Int, schoolSubject: String?) {
+        editTarget = PeriodEditTarget(
+            weekday: SDCalendar.weekdayIndex(model.selectedDay), period: period, schoolSubject: schoolSubject
+        )
+    }
+
+    private func schoolSubject(period: Int) -> String? {
+        let ymd = SDCalendar.ymd(model.selectedDay)
+        return model.weekEntries.first { $0.date == ymd && $0.period == period }?.subject
     }
 
     // MARK: 요일 선택
@@ -158,12 +208,14 @@ struct TimetableView: View {
                     message: message, retry: { retryCount += 1 }
                 )
             case .loaded:
-                let entries = model.entries(on: model.selectedDay)
+                let entries = app.periods(on: model.selectedDay, weekEntries: model.weekEntries)
                 if entries.isEmpty {
                     SDStateMessage(
                         systemImage: "calendar.badge.exclamationmark",
                         title: "등록된 시간표가 없어요",
-                        message: "방학이나 휴업일이거나, 학교에서 아직 등록하지 않았을 수 있어요."
+                        message: "방학이나 휴업일이거나, 학교에서 아직 등록하지 않았을 수 있어요.",
+                        retryTitle: "직접 입력하기",
+                        retry: model.weekEntries.isEmpty ? { edit(period: 1, schoolSubject: nil) } : nil
                     )
                 } else {
                     TimelineView(.everyMinute) { context in
@@ -174,15 +226,31 @@ struct TimetableView: View {
                         )
                         VStack(spacing: 0) {
                             ForEach(entries) { entry in
-                                PeriodRow(
-                                    entry: entry,
-                                    timeLabel: app.periodSettings.label(for: entry.period),
-                                    status: statuses[entry.period] ?? .normal
-                                )
+                                Button {
+                                    edit(period: entry.period, schoolSubject: schoolSubject(period: entry.period))
+                                } label: {
+                                    PeriodRow(
+                                        item: entry,
+                                        timeLabel: app.periodSettings.label(for: entry.period),
+                                        status: statuses[entry.period] ?? .normal
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("눌러서 수정")
                             }
                         }
                         .padding(.horizontal, -SDSpace.m)
                     }
+                    Button {
+                        edit(period: (entries.map(\.period).max() ?? 0) + 1, schoolSubject: nil)
+                    } label: {
+                        Label("교시 추가", systemImage: "plus")
+                            .font(.sdCaptionStrong)
+                            .foregroundStyle(Color.sdSubText)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

@@ -202,13 +202,13 @@ struct SDPeriodBar: View {
 struct PeriodRow: View {
     enum Status { case normal, current, next, done }
 
-    let entry: TimetableEntry
+    let item: DisplayPeriod
     let timeLabel: String
     let status: Status
 
     var body: some View {
         HStack(spacing: SDSpace.m) {
-            Text("\(entry.period)")
+            Text("\(item.period)")
                 .font(.sdCaptionStrong)
                 .monospacedDigit()
                 .foregroundStyle(status == .current ? Color.white : Color.sdSubText)
@@ -216,18 +216,32 @@ struct PeriodRow: View {
                 .background(status == .current ? Color.sdPrimary : Color.sdFill, in: Circle())
 
             RoundedRectangle(cornerRadius: 2)
-                .fill(SubjectColor.color(for: entry.subject).opacity(status == .done ? 0.35 : 0.9))
+                .fill(SubjectColor.color(index: item.colorIndex, subject: item.subject).opacity(status == .done ? 0.35 : 0.9))
                 .frame(width: 4, height: 28)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.subject)
-                    .font(.sdBodyStrong)
-                    .foregroundStyle(status == .done ? Color.sdSubText : Color.sdText)
-                    .lineLimit(2)
+                HStack(spacing: SDSpace.xs) {
+                    Text(item.subject)
+                        .font(.sdBodyStrong)
+                        .foregroundStyle(status == .done ? Color.sdSubText : Color.sdText)
+                        .lineLimit(2)
+                    if item.isEdited {
+                        Image(systemName: "pencil")
+                            .font(.caption2)
+                            .foregroundStyle(Color.sdSubText)
+                            .accessibilityLabel("직접 수정함")
+                    }
+                }
                 Text(timeLabel)
                     .font(.sdCaption)
                     .monospacedDigit()
                     .foregroundStyle(Color.sdSubText)
+                if !item.memo.isEmpty {
+                    Text(item.memo)
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSubText)
+                        .lineLimit(2)
+                }
             }
 
             Spacer(minLength: SDSpace.s)
@@ -258,7 +272,7 @@ struct PeriodRow: View {
 
     /// 지금 시각 기준으로 각 교시의 상태를 계산한다.
     static func statuses(
-        for entries: [TimetableEntry], settings: PeriodSettings, isToday: Bool, nowMinutes: Int
+        for entries: [DisplayPeriod], settings: PeriodSettings, isToday: Bool, nowMinutes: Int
     ) -> [Int: Status] {
         guard isToday else { return [:] }
         var result: [Int: Status] = [:]
@@ -281,13 +295,26 @@ struct PeriodRow: View {
 /// 급식 메뉴 한 줄
 struct DishRow: View {
     let dish: Dish
+    var mark: DishMark = .none
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: SDSpace.s) {
             Text(dish.name)
-                .font(.sdBody)
-                .foregroundStyle(Color.sdText)
+                .font(mark == .favorite ? .sdBodyStrong : .sdBody)
+                .foregroundStyle(mark == .disliked ? Color.sdSubText : Color.sdText)
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
+            if mark == .favorite {
+                Image(systemName: "heart.fill")
+                    .font(.caption)
+                    .foregroundStyle(Color.sdPrimary)
+                    .accessibilityLabel("좋아하는 메뉴")
+            } else if mark == .disliked {
+                Image(systemName: "hand.thumbsdown")
+                    .font(.caption)
+                    .foregroundStyle(Color.sdSubText)
+                    .accessibilityLabel("싫어하는 메뉴")
+            }
             Spacer(minLength: SDSpace.s)
             if !dish.allergens.isEmpty {
                 Text(dish.allergens.map(String.init).joined(separator: "·"))

@@ -17,6 +17,21 @@ struct SchoolDayApp: App {
 /// 학교를 등록했으면 메인 탭, 아니면 온보딩.
 struct RootView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// 알림 내용에 영향을 주는 값이 바뀌면 달라지는 키
+    private var notificationKey: Int {
+        var hasher = Hasher()
+        hasher.combine(app.profile)
+        hasher.combine(app.notificationSettings)
+        hasher.combine(app.timetableEdits)
+        hasher.combine(app.customEvents)
+        hasher.combine(app.favoriteDishes)
+        hasher.combine(app.refreshToken)
+        hasher.combine(scenePhase == .active)
+        hasher.combine(SDCalendar.ymd(Date()))
+        return hasher.finalize()
+    }
 
     var body: some View {
         Group {
@@ -29,6 +44,13 @@ struct RootView: View {
             }
         }
         .animation(.default, value: app.profile == nil)
+        .onOpenURL { app.handle(url: $0) }
+        .task(id: notificationKey) {
+            // 연달아 바뀌는 동안에는 기다렸다가 한 번만 다시 예약한다.
+            try? await Task.sleep(for: .seconds(1))
+            if Task.isCancelled || scenePhase != .active { return }
+            await NotificationScheduler.reschedule(app: app)
+        }
     }
 }
 

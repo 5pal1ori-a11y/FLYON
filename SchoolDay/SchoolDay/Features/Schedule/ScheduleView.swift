@@ -31,13 +31,17 @@ final class ScheduleViewModel {
         selectedDate = SDCalendar.startOfDay(Date())
     }
 
-    func events(on date: Date, grade: Int) -> [SchoolEvent] {
+    func events(on date: Date, grade: Int, custom: [SchoolEvent]) -> [SchoolEvent] {
         let ymd = SDCalendar.ymd(date)
-        return monthEvents(grade: grade).filter { $0.date == ymd }
+        return monthEvents(grade: grade, custom: custom).filter { $0.date == ymd }
     }
 
-    func monthEvents(grade: Int) -> [SchoolEvent] {
-        (state.value ?? []).filter { $0.applies(toGrade: grade) }
+    /// 학교 일정(해당 학년) + 직접 등록한 일정
+    func monthEvents(grade: Int, custom: [SchoolEvent]) -> [SchoolEvent] {
+        let prefix = SDCalendar.monthKey(month)
+        let school = (state.value ?? []).filter { $0.applies(toGrade: grade) }
+        let mine = custom.filter { $0.date.hasPrefix(prefix) }
+        return (school + mine).sorted { ($0.date, $0.name) < ($1.date, $1.name) }
     }
 
     func load(school: School, repository: SchoolRepository, force: Bool) async {
@@ -63,6 +67,7 @@ struct ScheduleView: View {
     @Environment(AppState.self) private var app
     @State private var model = ScheduleViewModel()
     @State private var retryCount = 0
+    @State private var isAddingEvent = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
     private let weekdaySymbols = ["일", "월", "화", "수", "목", "금", "토"]
@@ -93,6 +98,19 @@ struct ScheduleView: View {
             await model.load(school: profile.school, repository: app.repository, force: false)
         }
         .sensoryFeedback(.selection, trigger: model.selectedDate)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    isAddingEvent = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("일정 추가")
+            }
+        }
+        .sheet(isPresented: $isAddingEvent) {
+            AddEventSheet(initialDate: model.selectedDate)
+        }
     }
 
     // MARK: 월간 달력
@@ -129,7 +147,7 @@ struct ScheduleView: View {
     }
 
     private func dayCell(_ date: Date) -> some View {
-        let events = model.events(on: date, grade: profile.grade)
+        let events = model.events(on: date, grade: profile.grade, custom: app.customEvents)
         let isSelected = SDCalendar.isSameDay(date, model.selectedDate)
         let isToday = SDCalendar.isSameDay(date, Date())
         let isRedDay = SDCalendar.weekdayIndex(date) == 7 || events.contains { $0.kind == .holiday }
@@ -181,7 +199,7 @@ struct ScheduleView: View {
                         message: message, retry: { retryCount += 1 }
                     )
                 case .loaded:
-                    let events = model.events(on: model.selectedDate, grade: profile.grade)
+                    let events = model.events(on: model.selectedDate, grade: profile.grade, custom: app.customEvents)
                     if events.isEmpty {
                         Text("등록된 일정이 없어요")
                             .font(.sdBody)
@@ -192,12 +210,25 @@ struct ScheduleView: View {
                                 Circle().fill(event.kind.color).frame(width: 8, height: 8)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(event.name).font(.sdBodyStrong).foregroundStyle(Color.sdText)
-                                    Text(event.detail.isEmpty ? event.kind.title : event.detail)
+                                    Text(event.detail.isEmpty ? event.kind.title : "\(event.kind.title) · \(event.detail)")
                                         .font(.sdCaption)
                                         .foregroundStyle(Color.sdSubText)
                                 }
+                                .accessibilityElement(children: .combine)
+                                Spacer(minLength: SDSpace.s)
+                                if event.isCustom {
+                                    Button(role: .destructive) {
+                                        app.deleteCustomEvent(event)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .foregroundStyle(Color.sdSubText)
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(event.name) 삭제")
+                                }
                             }
-                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
@@ -209,7 +240,7 @@ struct ScheduleView: View {
 
     @ViewBuilder
     private var monthListCard: some View {
-        let events = model.monthEvents(grade: profile.grade)
+        let events = model.monthEvents(grade: profile.grade, custom: app.customEvents)
         if !events.isEmpty {
             SDCard {
                 VStack(alignment: .leading, spacing: SDSpace.m) {
@@ -220,6 +251,62 @@ struct ScheduleView: View {
                         EventRow(event: event, today: Date())
                     }
                 }
+            }
+        }
+    }
+}
+
+// MARK: - 일정 직접 등록
+
+struct AddEventSheet: View {
+    let initialDate: Date
+
+    @Environment(AppState.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var note = ""
+    @State private var date = Date()
+    @FocusState private var isTitleFocused: Bool
+
+    private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("일정 이름", text: $title)
+                        .focused($isTitleFocused)
+                    DatePicker("날짜", selection: $date, displayedComponents: .date)
+                        .environment(\.timeZone, SDCalendar.timeZone)
+                        .environment(\.locale, SDCalendar.locale)
+                }
+                Section {
+                    TextField("메모 (선택)", text: $note, axis: .vertical)
+                        .lineLimit(1...4)
+                } footer: {
+                    Text("직접 등록한 일정은 이 기기에만 저장돼요.")
+                }
+            }
+            .navigationTitle("일정 추가")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("저장") {
+                        app.addCustomEvent(
+                            date: date, title: trimmedTitle,
+                            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
+                        )
+                        dismiss()
+                    }
+                    .disabled(trimmedTitle.isEmpty)
+                }
+            }
+            .onAppear {
+                date = initialDate
+                isTitleFocused = true
             }
         }
     }

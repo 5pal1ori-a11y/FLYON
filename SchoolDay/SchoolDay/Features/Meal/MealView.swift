@@ -163,12 +163,27 @@ struct MealView: View {
                     }
                 }
                 MealDetail(meal: meal, showsTypeName: meals.count == 1)
+                ShareLink(item: shareText(for: meal)) {
+                    Label("급식 공유하기", systemImage: "square.and.arrow.up")
+                        .font(.sdBodyStrong)
+                        .foregroundStyle(Color.sdPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+                }
             } else {
                 SDCard {
                     SDStateMessage(systemImage: "fork.knife", title: "등록된 급식 정보가 없어요")
                 }
             }
         }
+    }
+
+    private func shareText(for meal: Meal) -> String {
+        let date = SDCalendar.date(fromYMD: meal.date).map { SDCalendar.string($0, "M월 d일 EEEE") } ?? meal.date
+        var lines = ["\(profile.school.name) \(date) \(meal.displayTypeName)"]
+        lines += meal.dishes.map { "· " + $0.name }
+        if let calories = meal.calories { lines.append(calories) }
+        return lines.joined(separator: "\n")
     }
 
     // MARK: 주간
@@ -212,6 +227,7 @@ struct MealView: View {
 private struct MealDetail: View {
     let meal: Meal
     let showsTypeName: Bool
+    @Environment(AppState.self) private var app
 
     var body: some View {
         SDCard {
@@ -231,7 +247,29 @@ private struct MealDetail: View {
                 if meal.dishes.isEmpty {
                     Text("메뉴 정보가 없어요").font(.sdBody).foregroundStyle(Color.sdSubText)
                 } else {
-                    ForEach(meal.dishes) { DishRow(dish: $0) }
+                    ForEach(meal.dishes) { dish in
+                        let mark = app.mark(for: dish.name)
+                        Menu {
+                            Button {
+                                app.setMark(mark == .favorite ? .none : .favorite, for: dish.name)
+                            } label: {
+                                Label(mark == .favorite ? "좋아하는 메뉴에서 빼기" : "좋아하는 메뉴", systemImage: "heart")
+                            }
+                            Button {
+                                app.setMark(mark == .disliked ? .none : .disliked, for: dish.name)
+                            } label: {
+                                Label(mark == .disliked ? "싫어하는 메뉴에서 빼기" : "싫어하는 메뉴", systemImage: "hand.thumbsdown")
+                            }
+                        } label: {
+                            DishRow(dish: dish, mark: mark)
+                                .frame(minHeight: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSubText)
                 }
             }
         }

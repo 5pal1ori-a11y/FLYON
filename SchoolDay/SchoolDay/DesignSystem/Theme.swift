@@ -48,18 +48,25 @@ extension EventKind {
         case .vacation: return Color(light: 0x2FA86B, dark: 0x4CC389)
         case .exam: return Color(light: 0x7A5AF8, dark: 0x9B85FA)
         case .event: return .sdPrimary
+        case .personal: return Color(light: 0x1FA5B8, dark: 0x45C2D4)
         }
     }
 }
 
 /// 과목별로 은은하게 구분하는 색. 과목명이 같으면 항상 같은 색이 나온다.
 enum SubjectColor {
-    private static let palette: [Color] = [
+    static let palette: [Color] = [
         Color(light: 0x3985F7, dark: 0x5B9BF9), Color(light: 0x2FA86B, dark: 0x4CC389),
         Color(light: 0xE8873A, dark: 0xF0A060), Color(light: 0x7A5AF8, dark: 0x9B85FA),
         Color(light: 0xE0559A, dark: 0xEC7CB4), Color(light: 0x1FA5B8, dark: 0x45C2D4),
         Color(light: 0xC79A12, dark: 0xDDB640), Color(light: 0x6B7686, dark: 0x97A1B0),
     ]
+
+    /// 사용자가 색을 골랐으면 그 색, 아니면 과목명으로 정한 색
+    static func color(index: Int?, subject: String) -> Color {
+        if let index, palette.indices.contains(index) { return palette[index] }
+        return color(for: subject)
+    }
 
     static func color(for subject: String) -> Color {
         let sum = subject.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % 9973 }

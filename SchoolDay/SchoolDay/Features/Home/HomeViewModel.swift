@@ -3,7 +3,7 @@ import Foundation
 @MainActor
 @Observable
 final class HomeViewModel {
-    /// 오늘 시간표
+    /// 이번 주 시간표 (오늘 것만 골라 쓰되, 쉬는 날 판단을 위해 주 단위로 둔다)
     private(set) var timetable: LoadState<[TimetableEntry]> = .loading
     /// 오늘·내일 급식 (날짜별)
     private(set) var meals: LoadState<[String: [Meal]]> = .loading
@@ -37,8 +37,7 @@ final class HomeViewModel {
                 profile: profile, weekStart: SDCalendar.startOfWeek(today), force: force
             )
             note(fetched)
-            let ymd = SDCalendar.ymd(today)
-            timetable = .loaded(fetched.value.filter { $0.date == ymd })
+            timetable = .loaded(fetched.value)
         } catch is CancellationError {
             return
         } catch {

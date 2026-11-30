@@ -18,6 +18,14 @@ struct MyView: View {
                     Button("학교 변경") { isChangingSchool = true }
                 }
 
+                Section("알림") {
+                    NavigationLink {
+                        NotificationSettingsView()
+                    } label: {
+                        LabeledContent("알림 설정", value: app.notificationSettings.isAnyEnabled ? "켜짐" : "꺼짐")
+                    }
+                }
+
                 Section("화면") {
                     Picker("화면 모드", selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) {
                         ForEach(Appearance.allCases) { Text($0.title).tag($0) }

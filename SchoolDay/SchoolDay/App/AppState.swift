@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 앱 전역 상태: 등록한 학교·학생 정보, 화면 설정, 탭 이동.
+/// 앱 전역 상태: 등록한 학교·학생 정보, 화면 설정, 사용자가 직접 입력한 데이터, 탭 이동.
 /// 모든 값은 기기(UserDefaults)에만 저장하며 서버로 보내지 않는다.
 @MainActor
 @Observable
@@ -9,8 +9,18 @@ final class AppState {
     private(set) var appearance: Appearance
     private(set) var periodSettings: PeriodSettings
 
+    // 사용자가 직접 입력한 데이터
+    /// 키: "요일(1=월…5=금)-교시"
+    private(set) var timetableEdits: [String: TimetableEdit]
+    private(set) var favoriteDishes: Set<String>
+    private(set) var dislikedDishes: Set<String>
+    private(set) var customEvents: [SchoolEvent]
+    private(set) var notificationSettings: NotificationSettings
+
     var selectedTab: AppTab = .home
     var mealMode: MealMode = .daily
+    /// 홈 탭 안에서 열려 있는 화면 (학사 일정, 학교 정보, 알림 설정)
+    var homePath: [HomeRoute] = []
     /// 값이 바뀌면 각 화면이 데이터를 다시 불러온다.
     private(set) var refreshToken = 0
 
@@ -21,6 +31,11 @@ final class AppState {
         static let profile = "profile.v1"
         static let appearance = "appearance.v1"
         static let periodSettings = "periodSettings.v1"
+        static let timetableEdits = "timetableEdits.v1"
+        static let favoriteDishes = "favoriteDishes.v1"
+        static let dislikedDishes = "dislikedDishes.v1"
+        static let customEvents = "customEvents.v1"
+        static let notificationSettings = "notificationSettings.v1"
     }
 
     init() {
@@ -30,6 +45,11 @@ final class AppState {
         appearance = Appearance(rawValue: defaults.string(forKey: Key.appearance) ?? "") ?? .system
         periodSettings = Self.decode(defaults.data(forKey: Key.periodSettings))
             ?? PeriodSettings.default(for: savedProfile?.school.level)
+        timetableEdits = Self.decode(defaults.data(forKey: Key.timetableEdits)) ?? [:]
+        favoriteDishes = Set(defaults.stringArray(forKey: Key.favoriteDishes) ?? [])
+        dislikedDishes = Set(defaults.stringArray(forKey: Key.dislikedDishes) ?? [])
+        customEvents = Self.decode(defaults.data(forKey: Key.customEvents)) ?? []
+        notificationSettings = Self.decode(defaults.data(forKey: Key.notificationSettings)) ?? NotificationSettings()
     }
 
     var colorScheme: ColorScheme? {
@@ -40,13 +60,20 @@ final class AppState {
         }
     }
 
+    // MARK: 학교 · 설정
+
     func saveProfile(_ newProfile: StudentProfile) {
         let levelChanged = profile?.school.level != newProfile.school.level
+        let classChanged = profile?.cacheKey != newProfile.cacheKey
         profile = newProfile
         defaults.set(try? JSONEncoder().encode(newProfile), forKey: Key.profile)
         // 학교급이 바뀌면 수업 길이 기본값(40/45/50분)도 맞춰 준다.
         if levelChanged {
             savePeriodSettings(.default(for: newProfile.school.level))
+        }
+        // 학교·학년·반이 바뀌면 이전 반 기준으로 고친 시간표는 맞지 않으므로 지운다.
+        if classChanged, !timetableEdits.isEmpty {
+            resetTimetableEdits()
         }
         refreshToken += 1
     }
@@ -69,6 +96,113 @@ final class AppState {
 
     func open(_ tab: AppTab) {
         selectedTab = tab
+    }
+
+    /// 딥링크: schoolday://home | timetable | meal | schedule | my
+    func handle(url: URL) {
+        guard url.scheme == "schoolday", profile != nil else { return }
+        switch url.host {
+        case "timetable": selectedTab = .timetable
+        case "meal": selectedTab = .meal
+        case "my": selectedTab = .my
+        case "schedule":
+            selectedTab = .home
+            homePath = [.schedule]
+        default:
+            selectedTab = .home
+            homePath = []
+        }
+    }
+
+    // MARK: 시간표 직접 수정
+
+    private static func editKey(weekday: Int, period: Int) -> String { "\(weekday)-\(period)" }
+
+    func timetableEdit(weekday: Int, period: Int) -> TimetableEdit? {
+        timetableEdits[Self.editKey(weekday: weekday, period: period)]
+    }
+
+    func setTimetableEdit(_ edit: TimetableEdit?, weekday: Int, period: Int) {
+        timetableEdits[Self.editKey(weekday: weekday, period: period)] = edit
+        defaults.set(try? JSONEncoder().encode(timetableEdits), forKey: Key.timetableEdits)
+    }
+
+    func resetTimetableEdits() {
+        timetableEdits = [:]
+        defaults.removeObject(forKey: Key.timetableEdits)
+    }
+
+    /// 학교 시간표에 직접 수정한 내용을 덮어쓴 결과.
+    /// 그 주에 학교 시간표가 있는데 해당 날짜만 비어 있으면(공휴일·휴업일) 쉬는 날로 보고 수정 내용도 적용하지 않는다.
+    func periods(on date: Date, weekEntries: [TimetableEntry]) -> [DisplayPeriod] {
+        let weekday = SDCalendar.weekdayIndex(date)
+        guard weekday <= 5 else { return [] }
+        let ymd = SDCalendar.ymd(date)
+        let school = weekEntries.filter { $0.date == ymd }
+        if school.isEmpty && !weekEntries.isEmpty { return [] }
+
+        var result: [Int: DisplayPeriod] = [:]
+        for entry in school {
+            result[entry.period] = DisplayPeriod(
+                period: entry.period, subject: entry.subject, memo: "", isEdited: false, colorIndex: nil
+            )
+        }
+        for (key, edit) in timetableEdits {
+            let parts = key.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 2, parts[0] == weekday else { continue }
+            let original = result[parts[1]]
+            let subject = edit.subject.isEmpty ? (original?.subject ?? "") : edit.subject
+            guard !subject.isEmpty else { continue }
+            result[parts[1]] = DisplayPeriod(
+                period: parts[1], subject: subject, memo: edit.memo,
+                isEdited: original == nil || subject != original?.subject, colorIndex: edit.colorIndex
+            )
+        }
+        return result.values.sorted { $0.period < $1.period }
+    }
+
+    // MARK: 급식 메뉴 표시
+
+    func mark(for dishName: String) -> DishMark {
+        if favoriteDishes.contains(dishName) { return .favorite }
+        if dislikedDishes.contains(dishName) { return .disliked }
+        return .none
+    }
+
+    func setMark(_ mark: DishMark, for dishName: String) {
+        favoriteDishes.remove(dishName)
+        dislikedDishes.remove(dishName)
+        switch mark {
+        case .favorite: favoriteDishes.insert(dishName)
+        case .disliked: dislikedDishes.insert(dishName)
+        case .none: break
+        }
+        defaults.set(favoriteDishes.sorted(), forKey: Key.favoriteDishes)
+        defaults.set(dislikedDishes.sorted(), forKey: Key.dislikedDishes)
+    }
+
+    // MARK: 직접 등록한 일정
+
+    func addCustomEvent(date: Date, title: String, note: String) {
+        let event = SchoolEvent(
+            date: SDCalendar.ymd(date), name: title, detail: note,
+            dayType: "", excludedGrades: [], customID: UUID()
+        )
+        customEvents.append(event)
+        customEvents.sort { ($0.date, $0.name) < ($1.date, $1.name) }
+        defaults.set(try? JSONEncoder().encode(customEvents), forKey: Key.customEvents)
+    }
+
+    func deleteCustomEvent(_ event: SchoolEvent) {
+        customEvents.removeAll { $0.id == event.id }
+        defaults.set(try? JSONEncoder().encode(customEvents), forKey: Key.customEvents)
+    }
+
+    // MARK: 알림
+
+    func saveNotificationSettings(_ newValue: NotificationSettings) {
+        notificationSettings = newValue
+        defaults.set(try? JSONEncoder().encode(newValue), forKey: Key.notificationSettings)
     }
 
     private static func decode<Value: Decodable>(_ data: Data?) -> Value? {
