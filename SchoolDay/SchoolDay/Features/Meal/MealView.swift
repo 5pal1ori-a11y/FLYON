@@ -248,8 +248,12 @@ private struct MealMenu: View {
                         .font(.sdSection)
                         .foregroundStyle(Color.sdText)
                     Spacer()
+                    // 칼로리는 보조 정보
                     if let calories = meal.calories {
-                        SDTag(text: calories)
+                        Text(calories)
+                            .font(.sdCaption)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.sdSubText)
                     }
                 }
                 .padding(.bottom, SDSpace.s)
@@ -273,7 +277,8 @@ private struct MealMenu: View {
                             }
                         } label: {
                             DishRow(dish: dish, mark: mark)
-                                .frame(minHeight: 46)
+                                .padding(.vertical, SDSpace.m)
+                                .frame(minHeight: 48)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -288,7 +293,7 @@ private struct MealMenu: View {
             .padding(.bottom, SDSpace.s)
             .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
 
-            Text("메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
+            Text("음식 이름 아래 작은 글씨는 알레르기 유발 식품이에요. 메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
                 .font(.sdCaption)
                 .foregroundStyle(Color.sdSubText)
                 .padding(.horizontal, SDSpace.xs)
@@ -306,21 +311,15 @@ private struct MealFacts: View {
     var body: some View {
         if !meal.allergenCodes.isEmpty {
             VStack(alignment: .leading, spacing: SDSpace.m) {
-                SDSectionHeader(title: "알레르기 유발 식품", detail: "메뉴 옆 번호")
+                SDSectionHeader(title: "이 식단의 알레르기 유발 식품", detail: "\(meal.allergenCodes.count)가지")
                 SDFlowLayout(spacing: 6) {
                     ForEach(meal.allergenCodes, id: \.self) { code in
-                        HStack(spacing: SDSpace.xs) {
-                            Text("\(code)")
-                                .font(.sdMicro)
-                                .monospacedDigit()
-                                .foregroundStyle(Color.sdSubText)
-                            Text(Allergen.name(code))
-                                .font(.sdCaptionStrong)
-                                .foregroundStyle(Color.sdSecondaryText)
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 30)
-                        .background(Color.sdSurface, in: Capsule())
+                        Text(Allergen.name(code))
+                            .font(.sdCaptionStrong)
+                            .foregroundStyle(Color.sdSecondaryText)
+                            .padding(.horizontal, SDSpace.m)
+                            .frame(minHeight: 30)
+                            .background(Color.sdSurface, in: Capsule())
                     }
                 }
                 .padding(.horizontal, SDSpace.xs)
@@ -388,20 +387,29 @@ private struct WeeklyMealRow: View {
             }
             .frame(width: 40)
 
-            VStack(alignment: .leading, spacing: SDSpace.xs) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let meal, !meal.dishes.isEmpty {
+                    HStack(spacing: SDSpace.s) {
+                        Text(meal.displayTypeName)
+                            .font(.sdCaptionStrong)
+                            .foregroundStyle(isToday ? Color.sdPrimary : Color.sdSecondaryText)
+                        if isToday {
+                            SDTag(text: "오늘", foreground: .white, background: .sdHero)
+                        }
+                        Spacer(minLength: 0)
+                        if let calories = meal.calories {
+                            Text(calories)
+                                .font(.sdCaption)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.sdSubText)
+                        }
+                    }
                     Text(meal.dishes.map(\.name).joined(separator: ", "))
-                        .font(.sdSub)
+                        .font(.sdBody)
                         .foregroundStyle(Color.sdText)
                         .lineSpacing(3)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let calories = meal.calories {
-                        Text(calories)
-                            .font(.sdCaption)
-                            .monospacedDigit()
-                            .foregroundStyle(Color.sdSubText)
-                    }
                 } else {
                     Text("등록된 급식 정보가 없어요")
                         .font(.sdSub)

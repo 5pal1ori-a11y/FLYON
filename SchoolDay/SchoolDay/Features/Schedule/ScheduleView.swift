@@ -175,7 +175,12 @@ struct ScheduleView: View {
                     .monospacedDigit()
                     .foregroundStyle(textColor)
                     .frame(width: 34, height: 34)
-                    .background(isSelected ? Color.sdHero : (isToday ? Color.sdPrimarySoft : Color.clear), in: Circle())
+                    .background(isSelected ? Color.sdHero : Color.clear, in: Circle())
+                    .overlay {
+                        if isToday && !isSelected {
+                            Circle().strokeBorder(Color.sdPrimary, lineWidth: 1.5)
+                        }
+                    }
                 // 일정이 있는 날: 유형별 색 막대
                 HStack(spacing: 2) {
                     ForEach(kinds, id: \.self) { kind in
@@ -263,15 +268,21 @@ struct ScheduleView: View {
 
     private func dayEventRow(_ event: SchoolEvent) -> some View {
         HStack(spacing: SDSpace.m) {
-            Capsule().fill(event.kind.color).frame(width: 4, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(event.name).font(.sdBodyStrong).foregroundStyle(Color.sdText)
-                Text(event.detail.isEmpty ? event.kind.title : "\(event.kind.title) · \(event.detail)")
-                    .font(.sdCaption)
-                    .foregroundStyle(Color.sdSubText)
+            Capsule().fill(event.kind.color).frame(width: 4, height: 36)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(event.name)
+                    .font(.sdBodyStrong)
+                    .foregroundStyle(Color.sdText)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !event.detail.isEmpty {
+                    Text(event.detail)
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSecondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .accessibilityElement(children: .combine)
             Spacer(minLength: SDSpace.s)
+            SDTag(text: event.kind.title, foreground: event.kind.tone.ink, background: event.kind.tone.fill)
             if event.isCustom {
                 Button(role: .destructive) {
                     app.deleteCustomEvent(event)
@@ -286,7 +297,9 @@ struct ScheduleView: View {
                 .accessibilityLabel("\(event.name) 삭제")
             }
         }
+        .padding(.vertical, SDSpace.m)
         .frame(minHeight: 60)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: 이번 달 전체
@@ -295,14 +308,9 @@ struct ScheduleView: View {
     private var monthSection: some View {
         let groups = EventGroup.make(from: model.monthEvents(grade: profile.grade, custom: app.customEvents))
         if !groups.isEmpty {
-            VStack(alignment: .leading, spacing: SDSpace.l) {
+            VStack(alignment: .leading, spacing: SDSpace.m) {
                 SDSectionHeader(title: SDCalendar.string(model.month, "M월 일정"), detail: "\(groups.count)개")
-                VStack(spacing: SDSpace.l) {
-                    ForEach(groups) { group in
-                        EventGroupRow(group: group)
-                    }
-                }
-                .padding(.horizontal, SDSpace.xs)
+                EventGroupList(groups: groups)
             }
         }
     }
@@ -323,47 +331,45 @@ struct AddEventSheet: View {
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("일정 이름", text: $title)
-                        .font(.sdBodyStrong)
-                        .focused($isTitleFocused)
-                        .submitLabel(.done)
-                    DatePicker("날짜", selection: $date, displayedComponents: .date)
-                        .environment(\.timeZone, SDCalendar.timeZone)
-                        .environment(\.locale, SDCalendar.locale)
-                    TextField("메모 (선택)", text: $note, axis: .vertical)
-                        .lineLimit(1...3)
-                } footer: {
-                    Text("직접 등록한 일정은 이 기기에만 저장돼요.")
-                }
+        SDSheet(title: "일정 추가", primaryTitle: "저장", isPrimaryEnabled: !trimmedTitle.isEmpty, onPrimary: save) {
+            SDFieldGroup {
+                TextField("일정 이름", text: $title)
+                    .font(.sdBodyStrong)
+                    .focused($isTitleFocused)
+                    .submitLabel(.done)
+                    .frame(minHeight: 52)
+                SDMenuDivider(inset: 0)
+                DatePicker("날짜", selection: $date, displayedComponents: .date)
+                    .environment(\.timeZone, SDCalendar.timeZone)
+                    .environment(\.locale, SDCalendar.locale)
+                    .frame(minHeight: 52)
+                SDMenuDivider(inset: 0)
+                TextField("메모 (선택)", text: $note, axis: .vertical)
+                    .lineLimit(1...3)
+                    .frame(minHeight: 52)
             }
-            .navigationTitle("일정 추가")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("취소") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("저장") {
-                        app.addCustomEvent(
-                            date: date, title: trimmedTitle,
-                            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
-                        )
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .disabled(trimmedTitle.isEmpty)
-                }
+
+            HStack(spacing: SDSpace.s) {
+                Capsule().fill(EventKind.personal.color).frame(width: 10, height: 4)
+                Text("내 일정으로 달력에 표시되고, 이 기기에만 저장돼요.")
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
             }
-            .onAppear {
-                date = initialDate
-                // 스크린샷에서는 키보드 안내가 화면을 가리지 않게 포커스를 주지 않는다.
-                isTitleFocused = DebugScreenshot.screen == nil
-            }
+            .padding(.horizontal, SDSpace.xs)
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDetents([.fraction(0.55), .large])
+        .onAppear {
+            date = initialDate
+            // 스크린샷에서는 키보드가 화면을 가리지 않게 포커스를 주지 않는다.
+            isTitleFocused = DebugScreenshot.screen == nil
+        }
+    }
+
+    private func save() {
+        app.addCustomEvent(
+            date: date, title: trimmedTitle,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        dismiss()
     }
 }

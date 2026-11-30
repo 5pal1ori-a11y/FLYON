@@ -63,18 +63,20 @@ struct SDTone: Hashable {
     var fixedInk: Color { Color(hex: inkLight) }
 }
 
-/// 과목 색. 채도를 맞춘 파스텔 8색으로 통일한다. 과목명이 같으면 항상 같은 색이 나온다.
+/// 과목 색. 밝기와 채도를 맞춘 파스텔 6색만 쓴다. 과목명이 같으면 항상 같은 색이 나온다.
+/// 면(fill) 위의 과목명은 항상 본문 글자색(sdText)으로 써서 대비를 확보하고, ink는 교시 번호 같은 강조에만 쓴다.
 enum SubjectColor {
     static let palette: [SDTone] = [
-        SDTone(fillLight: 0xE6F0FF, fillDark: 0x1A2942, inkLight: 0x2F6FDB, inkDark: 0x8DB8FB), // 블루
-        SDTone(fillLight: 0xE2F6EA, fillDark: 0x16302A, inkLight: 0x1F8A55, inkDark: 0x6FD3A0), // 민트
-        SDTone(fillLight: 0xFFEEDC, fillDark: 0x38281A, inkLight: 0xC0661A, inkDark: 0xF2B27A), // 피치
-        SDTone(fillLight: 0xEEE9FF, fillDark: 0x272342, inkLight: 0x6548D8, inkDark: 0xB3A2F8), // 라벤더
-        SDTone(fillLight: 0xFFE8F0, fillDark: 0x391F2B, inkLight: 0xC43C78, inkDark: 0xF29ABF), // 핑크
-        SDTone(fillLight: 0xDFF5F7, fillDark: 0x152F33, inkLight: 0x14808F, inkDark: 0x6ECFDC), // 스카이
-        SDTone(fillLight: 0xFFF4D2, fillDark: 0x352E17, inkLight: 0x8F6D00, inkDark: 0xE6C766), // 레몬
-        SDTone(fillLight: 0xECEFF3, fillDark: 0x252A32, inkLight: 0x566170, inkDark: 0xAEB7C4), // 그레이
+        SDTone(fillLight: 0xE4EEFF, fillDark: 0x1F2F4D, inkLight: 0x2B62C4, inkDark: 0x9CC2FC), // 블루
+        SDTone(fillLight: 0xDFF4E8, fillDark: 0x1B3830, inkLight: 0x1B7A4B, inkDark: 0x7FDCAD), // 민트
+        SDTone(fillLight: 0xFFECD9, fillDark: 0x40301F, inkLight: 0xA9570F, inkDark: 0xF5BC88), // 피치
+        SDTone(fillLight: 0xECE7FF, fillDark: 0x2E2A4D, inkLight: 0x5B3FCB, inkDark: 0xBDAFFA), // 라벤더
+        SDTone(fillLight: 0xFFE6EF, fillDark: 0x422532, inkLight: 0xB3306B, inkDark: 0xF5A6C8), // 핑크
+        SDTone(fillLight: 0xDCF3F6, fillDark: 0x1A373C, inkLight: 0x0F7281, inkDark: 0x7DD6E2), // 스카이
     ]
+
+    /// 일정 구분 등 과목이 아닌 곳에 쓰는 중립 톤
+    static let neutral = SDTone(fillLight: 0xECEFF3, fillDark: 0x272C35, inkLight: 0x566170, inkDark: 0xB4BCC8)
 
     /// 사용자가 색을 골랐으면 그 색, 아니면 과목명으로 정한 색
     static func tone(index: Int?, subject: String) -> SDTone {
@@ -87,7 +89,7 @@ enum SubjectColor {
 extension EventKind {
     var tone: SDTone {
         switch self {
-        case .holiday: return SDTone(fillLight: 0xFFE9E9, fillDark: 0x3A1F21, inkLight: 0xD93C41, inkDark: 0xF58A8D)
+        case .holiday: return SDTone(fillLight: 0xFFE8E8, fillDark: 0x422325, inkLight: 0xC9363B, inkDark: 0xF79698)
         case .dayOff: return SubjectColor.palette[2]
         case .vacation: return SubjectColor.palette[1]
         case .exam: return SubjectColor.palette[3]

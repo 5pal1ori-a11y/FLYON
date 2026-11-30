@@ -12,7 +12,7 @@ struct MyView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: SDSpace.xxl) {
+                VStack(alignment: .leading, spacing: 24) {
                     profileSection
 
                     group("설정") {
@@ -134,20 +134,23 @@ struct MyView: View {
                 // 학년-반을 프로필 표식으로 쓴다. (사진·이름을 받지 않는다)
                 Text("\(profile.grade)-\(profile.classNumber)")
                     .font(.system(.title3, design: .rounded, weight: .bold))
-                    .foregroundStyle(Color.sdPrimary)
+                    .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .padding(.horizontal, SDSpace.xs)
                     .frame(width: 60, height: 60)
-                    .background(Color.sdPrimarySoft, in: Circle())
+                    .background(Color.sdHero, in: Circle())
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: SDSpace.xs) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(profile.classLabel + (profile.number.map { " \($0)번" } ?? ""))
+                        .font(.sdSubStrong)
+                        .foregroundStyle(Color.sdPrimary)
                     Text(profile.school.name)
                         .font(.title3.weight(.bold))
                         .foregroundStyle(Color.sdText)
                         .lineLimit(2)
-                    Text(profile.classLabel + (profile.number.map { " \($0)번" } ?? ""))
-                        .font(.sdSub)
+                    Text([profile.school.kind, profile.school.region].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.sdCaption)
                         .foregroundStyle(Color.sdSubText)
                 }
                 Spacer(minLength: 0)

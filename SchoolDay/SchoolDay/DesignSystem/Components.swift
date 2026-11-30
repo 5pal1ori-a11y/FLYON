@@ -51,8 +51,90 @@ struct SDMoreLabel: View {
         }
         .font(.sdCaptionStrong)
         .foregroundStyle(Color.sdSubText)
+        // 터치 영역은 44pt를 지키되, 섹션 제목 줄의 높이는 키우지 않는다.
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+        .padding(.vertical, -11)
+    }
+}
+
+// MARK: - 바텀 시트
+
+/// 입력용 바텀 시트의 공통 틀: 제목 + 닫기, 내용, 아래쪽 주요 버튼.
+/// 배경을 불투명하게 깔아 뒤 화면이 비치지 않게 한다.
+struct SDSheet<Content: View>: View {
+    let title: String
+    let primaryTitle: String
+    var isPrimaryEnabled = true
+    let onPrimary: () -> Void
+    @ViewBuilder var content: Content
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title)
+                    .font(.sdSection)
+                    .foregroundStyle(Color.sdText)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Color.sdSecondaryText)
+                        .frame(width: 32, height: 32)
+                        .background(Color.sdFill, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("닫기")
+            }
+            .padding(.leading, SDSpace.xl)
+            .padding(.trailing, SDSpace.m)
+            .padding(.top, SDSpace.xl)
+            .padding(.bottom, SDSpace.s)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: SDSpace.l) { content }
+                    .padding(.horizontal, SDSpace.xl)
+                    .padding(.top, SDSpace.s)
+                    .padding(.bottom, SDSpace.l)
+            }
+            .scrollDismissesKeyboard(.interactively)
+
+            Button(primaryTitle, action: onPrimary)
+                .buttonStyle(SDPrimaryButtonStyle())
+                .disabled(!isPrimaryEnabled)
+                .padding(.horizontal, SDSpace.xl)
+                .padding(.top, SDSpace.s)
+                .padding(.bottom, SDSpace.m)
+        }
+        .background(Color.sdBackground)
+        .presentationBackground(Color.sdBackground)
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// 시트 안의 입력 칸 묶음 (흰 면 + 줄 사이 구분선은 SDMenuDivider(inset: 0))
+struct SDFieldGroup<Content: View>: View {
+    var label: String? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SDSpace.s) {
+            if let label {
+                Text(label)
+                    .font(.sdCaptionStrong)
+                    .foregroundStyle(Color.sdSubText)
+                    .padding(.horizontal, SDSpace.xs)
+            }
+            VStack(spacing: 0) { content }
+                .padding(.horizontal, SDSpace.l)
+                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        }
     }
 }
 
@@ -352,36 +434,41 @@ enum ClassMoment {
 
 // MARK: - 급식
 
-/// 급식 메뉴 한 줄
+/// 급식 메뉴 한 줄. 음식 이름이 주인공이고, 알레르기 정보는 아래에 작은 글씨로 따로 둔다.
 struct DishRow: View {
+    enum AllergenStyle { case hidden, names }
+
     let dish: Dish
     var mark: DishMark = .none
-    var showsAllergens = true
+    var allergens: AllergenStyle = .names
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SDSpace.s) {
-            Text(dish.name)
-                .font(mark == .favorite ? .sdBodyStrong : .sdBody)
-                .foregroundStyle(mark == .disliked ? Color.sdSubText : Color.sdText)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            if mark == .favorite {
-                Image(systemName: "heart.fill")
-                    .font(.caption)
-                    .foregroundStyle(Color.sdPrimary)
-                    .accessibilityLabel("좋아하는 메뉴")
-            } else if mark == .disliked {
-                Image(systemName: "hand.thumbsdown")
-                    .font(.caption)
-                    .foregroundStyle(Color.sdSubText)
-                    .accessibilityLabel("싫어하는 메뉴")
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(dish.name)
+                    .font(mark == .favorite ? .sdBodyStrong : .sdBody)
+                    .foregroundStyle(mark == .disliked ? Color.sdSubText : Color.sdText)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if mark == .favorite {
+                    Image(systemName: "heart.fill")
+                        .font(.caption)
+                        .foregroundStyle(Color.sdPrimary)
+                        .accessibilityLabel("좋아하는 메뉴")
+                } else if mark == .disliked {
+                    Image(systemName: "hand.thumbsdown")
+                        .font(.caption)
+                        .foregroundStyle(Color.sdSubText)
+                        .accessibilityLabel("싫어하는 메뉴")
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: SDSpace.s)
-            if showsAllergens, !dish.allergens.isEmpty {
-                Text(dish.allergens.map(String.init).joined(separator: "·"))
-                    .font(.caption)
-                    .monospacedDigit()
+            if allergens == .names, !dish.allergens.isEmpty {
+                Text(dish.allergens.map(Allergen.name).joined(separator: " · "))
+                    .font(.sdCaption)
                     .foregroundStyle(Color.sdSubText)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel("알레르기 " + dish.allergens.map(Allergen.name).joined(separator: ", "))
             }
         }
@@ -517,12 +604,35 @@ struct EventGroupRow: View {
             }
             Spacer(minLength: SDSpace.s)
             if let dday {
-                Text(dday)
-                    .font(.sdNumber)
-                    .foregroundStyle(dday == "오늘" ? Color.sdPrimary : Color.sdSecondaryText)
+                SDTag(
+                    text: dday,
+                    foreground: dday == "오늘" ? Color.white : Color.sdSecondaryText,
+                    background: dday == "오늘" ? Color.sdHero : Color.sdFill
+                )
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// 일정 묶음을 흰 면 안에 구분선과 함께 나열한다. (홈 · 학사 일정 공용)
+struct EventGroupList: View {
+    let groups: [EventGroup]
+    var today: Date = Date()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                EventGroupRow(group: group, today: today)
+                    .padding(.vertical, SDSpace.m)
+                if index < groups.count - 1 {
+                    SDMenuDivider(inset: 60)
+                }
+            }
+        }
+        .padding(.horizontal, SDSpace.l)
+        .padding(.vertical, SDSpace.xs)
+        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
 }
 

@@ -11,7 +11,7 @@ struct PeriodEditTarget: Identifiable, Hashable {
     var id: String { "\(weekday)-\(period)" }
 }
 
-// MARK: - 과목 · 메모 · 색 수정 (iOS 기본 시트)
+// MARK: - 과목 · 메모 · 색 수정 (바텀 시트)
 
 struct PeriodEditSheet: View {
     let target: PeriodEditTarget
@@ -36,86 +36,82 @@ struct PeriodEditSheet: View {
     private var tone: SDTone { SubjectColor.tone(index: colorIndex, subject: trimmedSubject) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                // 저장하면 시간표에 어떻게 보일지 미리 보여준다.
-                Section {
-                    preview
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
+        SDSheet(
+            title: isNewPeriod && !hasSavedEdit ? "교시 추가" : "\(weekdayName)요일 \(period)교시",
+            primaryTitle: "저장",
+            isPrimaryEnabled: !trimmedSubject.isEmpty,
+            onPrimary: save
+        ) {
+            // 저장하면 시간표에 어떻게 보일지 미리 보여준다.
+            preview
 
-                Section {
-                    if isNewPeriod {
-                        Stepper("\(period)교시", value: $period, in: 1...10)
-                    }
-                    TextField("과목 이름", text: $subject)
-                    TextField("메모 (준비물, 교실 등)", text: $memo, axis: .vertical)
-                        .lineLimit(1...3)
-                } footer: {
-                    if let schoolSubject = target.schoolSubject {
-                        Text("학교 등록 과목은 \(schoolSubject)이에요. 수정한 내용은 매주 \(weekdayName)요일에 적용되고 이 기기에만 저장돼요.")
-                    } else {
-                        Text("직접 추가한 교시는 매주 \(weekdayName)요일에 표시되고 이 기기에만 저장돼요.")
-                    }
+            SDFieldGroup {
+                if isNewPeriod {
+                    Stepper("\(period)교시", value: $period, in: 1...10)
+                        .frame(minHeight: 52)
+                    SDMenuDivider(inset: 0)
                 }
-
-                Section("색") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: SDSpace.s) {
-                            colorButton(index: nil)
-                            ForEach(SubjectColor.palette.indices, id: \.self) { index in
-                                colorButton(index: index)
-                            }
-                        }
-                        .padding(.vertical, SDSpace.xs)
-                    }
-                    .listRowInsets(EdgeInsets(top: 0, leading: SDSpace.m, bottom: 0, trailing: 0))
-                }
-
-                if hasSavedEdit {
-                    Section {
-                        Button(isNewPeriod ? "이 교시 삭제" : "학교 정보로 되돌리기", role: .destructive) {
-                            app.setTimetableEdit(nil, weekday: target.weekday, period: period)
-                            dismiss()
-                        }
-                    }
-                }
+                TextField("과목 이름", text: $subject)
+                    .font(.sdBodyStrong)
+                    .submitLabel(.done)
+                    .frame(minHeight: 52)
+                SDMenuDivider(inset: 0)
+                TextField("메모 (준비물, 교실 등)", text: $memo, axis: .vertical)
+                    .lineLimit(1...3)
+                    .frame(minHeight: 52)
             }
-            .navigationTitle(isNewPeriod && !hasSavedEdit ? "교시 추가" : "\(weekdayName)요일 \(period)교시")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("취소") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("저장") {
-                        app.setTimetableEdit(
-                            TimetableEdit(
-                                subject: trimmedSubject,
-                                memo: memo.trimmingCharacters(in: .whitespacesAndNewlines),
-                                colorIndex: colorIndex
-                            ),
-                            weekday: target.weekday, period: period
-                        )
-                        dismiss()
+
+            SDFieldGroup(label: "색") {
+                HStack(spacing: 0) {
+                    colorButton(index: nil)
+                    ForEach(SubjectColor.palette.indices, id: \.self) { index in
+                        colorButton(index: index)
                     }
-                    .fontWeight(.semibold)
-                    .disabled(trimmedSubject.isEmpty)
                 }
+                .padding(.vertical, SDSpace.s)
+                .padding(.horizontal, -SDSpace.s)
             }
-            .onAppear {
-                guard !isLoaded else { return }
-                isLoaded = true
-                period = target.period
-                let saved = app.timetableEdit(weekday: target.weekday, period: target.period)
-                subject = saved?.subject.isEmpty == false ? (saved?.subject ?? "") : (target.schoolSubject ?? "")
-                memo = saved?.memo ?? ""
-                colorIndex = saved?.colorIndex
+
+            Text(
+                target.schoolSubject.map { "학교 등록 과목은 \($0)이에요. 수정한 내용은 매주 \(weekdayName)요일에 적용되고 이 기기에만 저장돼요." }
+                    ?? "직접 추가한 교시는 매주 \(weekdayName)요일에 표시되고 이 기기에만 저장돼요."
+            )
+            .font(.sdCaption)
+            .foregroundStyle(Color.sdSubText)
+            .padding(.horizontal, SDSpace.xs)
+
+            if hasSavedEdit {
+                Button(isNewPeriod ? "이 교시 삭제" : "학교 정보로 되돌리기", role: .destructive) {
+                    app.setTimetableEdit(nil, weekday: target.weekday, period: period)
+                    dismiss()
+                }
+                .font(.sdSubStrong)
+                .foregroundStyle(Color.sdDanger)
+                .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDetents([.fraction(0.7), .large])
+        .onAppear {
+            guard !isLoaded else { return }
+            isLoaded = true
+            period = target.period
+            let saved = app.timetableEdit(weekday: target.weekday, period: target.period)
+            subject = saved?.subject.isEmpty == false ? (saved?.subject ?? "") : (target.schoolSubject ?? "")
+            memo = saved?.memo ?? ""
+            colorIndex = saved?.colorIndex
+        }
+    }
+
+    private func save() {
+        app.setTimetableEdit(
+            TimetableEdit(
+                subject: trimmedSubject,
+                memo: memo.trimmingCharacters(in: .whitespacesAndNewlines),
+                colorIndex: colorIndex
+            ),
+            weekday: target.weekday, period: period
+        )
+        dismiss()
     }
 
     private var preview: some View {
@@ -138,7 +134,7 @@ struct PeriodEditSheet: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, SDSpace.l)
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
         .background(tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("미리 보기")
@@ -146,16 +142,16 @@ struct PeriodEditSheet: View {
 
     private func colorButton(index: Int?) -> some View {
         let isSelected = colorIndex == index
-        let swatch = SubjectColor.tone(index: index, subject: trimmedSubject)
+        let swatch = index.map { SubjectColor.palette[$0] } ?? SubjectColor.neutral
         return Button {
             colorIndex = index
         } label: {
             ZStack {
                 Circle()
                     .fill(swatch.fill)
-                    .overlay(Circle().strokeBorder(swatch.ink.opacity(isSelected ? 1 : 0.25), lineWidth: isSelected ? 2 : 1))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                 if isSelected {
+                    Circle().strokeBorder(swatch.ink, lineWidth: 2).frame(width: 34, height: 34)
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(swatch.ink)
@@ -165,7 +161,8 @@ struct PeriodEditSheet: View {
                         .foregroundStyle(swatch.ink)
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(index.map { "색 \($0 + 1)" } ?? "자동 색")
@@ -173,51 +170,81 @@ struct PeriodEditSheet: View {
     }
 }
 
-// MARK: - 시간표 공유 (미리보기 중심)
+// MARK: - 시간표 공유
 
+/// 공유할 시간표를 화면에 그대로 보여주고, 같은 내용을 PNG 파일로 만들어 공유한다.
+/// 미리보기는 뷰를 직접 그리므로 이미지 생성과 무관하게 바로 보인다.
 struct TimetableShareSheet: View {
     let title: String
     let days: [Date]
     let columns: [[DisplayPeriod]]
 
+    private enum Export {
+        case preparing
+        case ready(URL)
+        case failed
+    }
+
     @Environment(\.dismiss) private var dismiss
-    @State private var image: UIImage?
+    @State private var export: Export = .preparing
+    @State private var attempt = 0
+
+    private var card: TimetableShareCard {
+        TimetableShareCard(title: title, days: days, columns: columns)
+    }
+
+    private var hasContent: Bool { columns.contains { !$0.isEmpty } }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // 실제로 공유되는 이미지를 화면 가운데에 그대로 보여준다.
                 ScrollView {
-                    Group {
-                        if let image {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFit()
-                                .clipShape(RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
-                                .accessibilityLabel("공유할 주간 시간표 이미지")
-                        } else {
-                            SDLoading()
-                        }
+                    if hasContent {
+                        card
+                            .clipShape(RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, SDSpace.l)
+                            .padding(.vertical, SDSpace.xl)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("공유할 주간 시간표")
+                    } else {
+                        SDStateMessage(
+                            systemImage: "calendar.badge.exclamationmark",
+                            title: "공유할 시간표가 없어요",
+                            message: "이번 주에 등록된 수업이 없어요."
+                        )
+                        .padding(.top, 80)
                     }
-                    .padding(SDSpace.xl)
                 }
 
-                VStack(spacing: SDSpace.s) {
-                    if let image {
-                        ShareLink(
-                            item: Image(uiImage: image),
-                            preview: SharePreview("\(title) 시간표", image: Image(uiImage: image))
-                        ) {
-                            Label("이미지로 공유하기", systemImage: "square.and.arrow.up")
+                if hasContent {
+                    VStack(spacing: SDSpace.s) {
+                        switch export {
+                        case .ready(let url):
+                            ShareLink(item: url, preview: SharePreview("\(title) 시간표", image: Image(systemName: "calendar"))) {
+                                Label("이미지로 공유하기", systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(SDPrimaryButtonStyle())
+                        case .preparing:
+                            Button {} label: {
+                                HStack(spacing: SDSpace.s) {
+                                    ProgressView().tint(.white)
+                                    Text("이미지 준비 중")
+                                }
+                            }
+                            .buttonStyle(SDPrimaryButtonStyle())
+                            .disabled(true)
+                        case .failed:
+                            Button("이미지를 만들지 못했어요. 다시 시도") { attempt += 1 }
+                                .buttonStyle(SDPrimaryButtonStyle())
                         }
-                        .buttonStyle(SDPrimaryButtonStyle())
+                        Text("위에 보이는 시간표가 이미지로 공유돼요.")
+                            .font(.sdCaption)
+                            .foregroundStyle(Color.sdSubText)
                     }
-                    Text("위에 보이는 그대로 이미지가 공유돼요.")
-                        .font(.sdCaption)
-                        .foregroundStyle(Color.sdSubText)
+                    .padding(.horizontal, SDSpace.xl)
+                    .padding(.vertical, SDSpace.m)
                 }
-                .padding(.horizontal, SDSpace.xl)
-                .padding(.vertical, SDSpace.m)
             }
             .background(Color.sdFill)
             .navigationTitle("시간표 공유")
@@ -227,12 +254,34 @@ struct TimetableShareSheet: View {
                     Button("닫기") { dismiss() }
                 }
             }
-            .task {
-                let renderer = ImageRenderer(content: TimetableShareCard(title: title, days: days, columns: columns))
-                renderer.scale = 3
-                image = renderer.uiImage
+            .task(id: attempt) {
+                guard hasContent else { return }
+                export = .preparing
+                export = await makeFile()
             }
         }
+        .presentationBackground(Color.sdFill)
+    }
+
+    /// 카드를 PNG 파일로 저장한다. 첫 렌더가 비어 나오는 경우가 있어 몇 번 다시 시도하고, 끝내 안 되면 실패로 알린다.
+    @MainActor
+    private func makeFile() async -> Export {
+        for _ in 0..<5 {
+            let renderer = ImageRenderer(content: card)
+            renderer.scale = 3
+            if let data = renderer.uiImage?.pngData() {
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("스쿨데이 시간표.png")
+                do {
+                    try data.write(to: url, options: .atomic)
+                    return .ready(url)
+                } catch {
+                    return .failed
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(200))
+            if Task.isCancelled { return .preparing }
+        }
+        return .failed
     }
 }
 
@@ -285,8 +334,8 @@ private struct TimetableShareCard: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(Color(hex: 0x3985F7))
         }
-        .padding(20)
-        .frame(width: 360)
+        .padding(18)
+        .frame(width: 340)
         .background(Color.white)
     }
 

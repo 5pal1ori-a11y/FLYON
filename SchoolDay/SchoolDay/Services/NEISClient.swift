@@ -25,6 +25,8 @@ struct NEISClient {
     static let defaultSession: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 15
+        // 응답이 조금씩만 오며 끝나지 않는 경우에도 20초 뒤에는 오류로 끝내 "다시 시도"를 보여준다.
+        configuration.timeoutIntervalForResource = 20
         configuration.waitsForConnectivity = false
         return URLSession(configuration: configuration)
     }()

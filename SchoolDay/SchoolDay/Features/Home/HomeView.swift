@@ -163,7 +163,8 @@ struct HomeView: View {
                             periods: periods,
                             statuses: PeriodStatus.map(
                                 for: periods, settings: app.periodSettings, isToday: isToday, nowMinutes: now
-                            )
+                            ),
+                            settings: app.periodSettings
                         )
                     }
                 }
@@ -175,7 +176,10 @@ struct HomeView: View {
 
     private var mealSection: some View {
         VStack(alignment: .leading, spacing: SDSpace.m) {
-            SDSectionHeader(title: "오늘의 급식", detail: todayMeal?.displayTypeName) {
+            SDSectionHeader(
+                title: "오늘의 급식",
+                detail: todayMeal.map { [$0.displayTypeName, $0.calories].compactMap { $0 }.joined(separator: " · ") }
+            ) {
                 Button {
                     app.mealMode = .daily
                     app.open(.meal)
@@ -219,32 +223,36 @@ struct HomeView: View {
     private var todayMeal: Meal? { primaryMeal(on: today) }
 
     private func mealSummary(_ meal: Meal) -> some View {
-        VStack(alignment: .leading, spacing: SDSpace.l) {
-            // 메뉴는 두 줄로 나눠 한눈에 들어오게 한다. (알레르기 번호는 급식 탭에서)
+        VStack(alignment: .leading, spacing: 0) {
+            // 메뉴는 두 줄로 나눠 한눈에 들어오게 한다.
             LazyVGrid(
                 columns: [GridItem(.flexible(), spacing: SDSpace.l, alignment: .topLeading),
                           GridItem(.flexible(), alignment: .topLeading)],
                 alignment: .leading, spacing: SDSpace.m
             ) {
                 ForEach(meal.dishes) { dish in
-                    DishRow(dish: dish, mark: app.mark(for: dish.name), showsAllergens: false)
+                    DishRow(dish: dish, mark: app.mark(for: dish.name), allergens: .hidden)
                 }
             }
+            .padding(SDSpace.l)
 
-            HStack(alignment: .top, spacing: SDSpace.s) {
-                if let calories = meal.calories {
-                    SDTag(text: calories)
-                }
-                if !meal.allergenCodes.isEmpty {
-                    Text("알레르기 " + meal.allergenCodes.map(Allergen.name).joined(separator: ", "))
+            if !meal.allergenCodes.isEmpty {
+                SDMenuDivider(inset: SDSpace.l)
+                HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
+                    Text("알레르기")
+                        .font(.sdCaptionStrong)
+                        .foregroundStyle(Color.sdSecondaryText)
+                    Text(meal.allergenCodes.map(Allergen.name).joined(separator: ", "))
                         .font(.sdCaption)
                         .foregroundStyle(Color.sdSubText)
                         .lineLimit(2)
-                        .padding(.top, 3)
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, SDSpace.l)
+                .padding(.vertical, SDSpace.m)
+                .accessibilityElement(children: .combine)
             }
         }
-        .padding(SDSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -300,13 +308,7 @@ struct HomeView: View {
                 if groups.isEmpty {
                     SDCard { SDStateMessage(systemImage: "calendar", title: "다가오는 일정이 없어요") }
                 } else {
-                    // 카드 없이 배경 위에 바로 놓아 위쪽 급식 카드와 리듬을 다르게 한다.
-                    VStack(spacing: SDSpace.l) {
-                        ForEach(groups.prefix(3)) { group in
-                            EventGroupRow(group: group, today: today)
-                        }
-                    }
-                    .padding(.horizontal, SDSpace.xs)
+                    EventGroupList(groups: Array(groups.prefix(3)), today: today)
                 }
             }
         }
@@ -351,31 +353,46 @@ private struct NowBlock: View {
     var body: some View {
         switch moment {
         case .inClass(let current, let minutesLeft, let progress, let next):
+            let range = settings.range(for: current.period)
             filled {
-                top(
-                    eyebrow: "지금 \(current.period)교시",
-                    title: current.subject,
-                    detail: settings.label(for: current.period),
+                headline(
+                    eyebrow: "지금 \(current.period)교시", title: current.subject,
                     number: ClassMoment.durationText(minutesLeft), unit: "남음"
                 )
-                ProgressView(value: min(max(progress, 0), 1))
-                    .tint(.white)
-                    .background(Color.white.opacity(0.25), in: Capsule())
-                    .accessibilityLabel("수업 진행")
-                footer(next.map { "다음  \($0.period)교시 \($0.subject) · \(PeriodSettings.clock(settings.range(for: $0.period).start))" }
-                    ?? "오늘 마지막 수업이에요")
+                VStack(spacing: 6) {
+                    ProgressView(value: min(max(progress, 0), 1))
+                        .tint(.white)
+                        .background(Color.white.opacity(0.28), in: Capsule())
+                        .accessibilityLabel("수업 진행")
+                    HStack {
+                        Text(PeriodSettings.clock(range.start))
+                        Spacer()
+                        Text(PeriodSettings.clock(range.end))
+                    }
+                    .font(.sdCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.85))
+                }
+                if let next {
+                    footer(
+                        label: "다음", text: "\(next.period)교시 \(next.subject)",
+                        trailing: PeriodSettings.clock(settings.range(for: next.period).start)
+                    )
+                } else {
+                    footer(label: "안내", text: "오늘 마지막 수업이에요", trailing: nil)
+                }
             }
         case .upcoming(let next, let minutesUntil, let isFirst):
             filled {
-                top(
+                headline(
                     eyebrow: isFirst ? "첫 수업 · \(next.period)교시" : "다음 수업 · \(next.period)교시",
                     title: next.subject,
-                    detail: settings.label(for: next.period),
-                    number: ClassMoment.durationText(minutesUntil), unit: "뒤 시작"
+                    number: ClassMoment.durationText(minutesUntil), unit: "뒤"
                 )
-                if !next.memo.isEmpty {
-                    footer(next.memo)
-                }
+                footer(
+                    label: "시간", text: settings.label(for: next.period),
+                    trailing: next.memo.isEmpty ? nil : next.memo
+                )
             }
         case .finished(let lastPeriod):
             plain(
@@ -400,43 +417,59 @@ private struct NowBlock: View {
             .accessibilityElement(children: .combine)
     }
 
-    private func top(eyebrow: String, title: String, detail: String, number: String, unit: String) -> some View {
-        HStack(alignment: .bottom, spacing: SDSpace.m) {
-            VStack(alignment: .leading, spacing: SDSpace.xs) {
-                Text(eyebrow)
-                    .font(.sdCaptionStrong)
-                    .foregroundStyle(.white.opacity(0.85))
+    /// 왼쪽에 교시·과목, 오른쪽에 남은 시간. 과목명과 숫자의 글자 밑선을 맞춘다.
+    private func headline(eyebrow: String, title: String, number: String, unit: String) -> some View {
+        VStack(alignment: .leading, spacing: SDSpace.xs) {
+            Text(eyebrow)
+                .font(.sdCaptionStrong)
+                .foregroundStyle(.white.opacity(0.85))
+            HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
                 Text(title)
-                    .font(.title2.weight(.bold))
+                    .font(.title.weight(.bold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                Text(detail)
-                    .font(.sdSub)
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.85))
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: SDSpace.s)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(number)
+                        .font(.system(.title, design: .rounded, weight: .bold))
+                        .monospacedDigit()
+                    Text(unit)
+                        .font(.sdSubStrong)
+                }
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .fixedSize()
             }
-            Spacer(minLength: SDSpace.s)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(number)
-                    .font(.sdDisplayNumber)
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(unit)
-                    .font(.sdCaptionStrong)
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            .layoutPriority(1)
         }
     }
 
-    private func footer(_ text: String) -> some View {
-        Text(text)
-            .font(.sdCaption)
-            .foregroundStyle(.white.opacity(0.9))
-            .lineLimit(1)
+    private func footer(label: String, text: String, trailing: String?) -> some View {
+        HStack(spacing: SDSpace.s) {
+            Text(label)
+                .font(.sdMicro)
+                .foregroundStyle(.white)
+                .padding(.horizontal, SDSpace.s)
+                .padding(.vertical, 3)
+                .background(Color.white.opacity(0.2), in: Capsule())
+            Text(text)
+                .font(.sdSubStrong)
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: SDSpace.s)
+            if let trailing {
+                Text(trailing)
+                    .font(.sdSub)
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+            }
+        }
+        .padding(.top, SDSpace.m)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
+        }
     }
 
     private func plain(systemImage: String, title: String, message: String) -> some View {
@@ -461,10 +494,11 @@ private struct NowBlock: View {
 
 // MARK: - 오늘 시간표 흐름
 
-/// 오늘 수업을 가로로 훑어보는 띠. 자세한 목록은 시간표 탭에 있다.
+/// 오늘 수업을 가로로 훑어보는 띠. 과목 색은 시간표 탭과 같은 규칙을 쓴다.
 private struct TodayStrip: View {
     let periods: [DisplayPeriod]
     let statuses: [Int: PeriodStatus]
+    let settings: PeriodSettings
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -493,29 +527,31 @@ private struct TodayStrip: View {
 
     private func tile(_ item: DisplayPeriod, status: PeriodStatus) -> some View {
         let tone = SubjectColor.tone(index: item.colorIndex, subject: item.subject)
-        return VStack(alignment: .leading, spacing: SDSpace.xs) {
-            Text("\(item.period)교시")
-                .font(.sdMicro)
-                .foregroundStyle(tone.ink)
+        let isCurrent = status == .current
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: SDSpace.xs) {
+                Text("\(item.period)교시")
+                    .font(.sdMicro)
+                    .foregroundStyle(isCurrent ? Color.white : tone.ink)
+                Spacer(minLength: 0)
+                Text(PeriodSettings.clock(settings.range(for: item.period).start))
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .foregroundStyle(isCurrent ? Color.white.opacity(0.85) : Color.sdSecondaryText)
+            }
             Text(item.subject)
-                .font(.sdCaptionStrong)
-                .foregroundStyle(Color.sdText)
+                .font(.sdSubStrong)
+                .foregroundStyle(isCurrent ? Color.white : Color.sdText)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(SDSpace.m)
-        .frame(width: 92, height: 72, alignment: .topLeading)
-        .background(tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
-        .overlay {
-            if status == .current {
-                RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
-                    .strokeBorder(Color.sdHero, lineWidth: 2)
-            }
-        }
-        .opacity(status == .done ? 0.45 : 1)
+        .frame(width: 112, height: 76, alignment: .topLeading)
+        .background(isCurrent ? Color.sdHero : tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .opacity(status == .done ? 0.55 : 1)
         .accessibilityElement(children: .combine)
-        .accessibilityValue(status == .current ? "수업 중" : (status == .done ? "끝남" : ""))
+        .accessibilityValue(isCurrent ? "수업 중" : (status == .done ? "끝남" : ""))
     }
 }
 
