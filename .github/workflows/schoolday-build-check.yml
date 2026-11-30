@@ -4,7 +4,7 @@ name: 스쿨데이 build check
 on:
   workflow_dispatch: {}
   push:
-    branches: [main, claude/schoolday]
+    branches: [main]
     paths:
       - "SchoolDay/**"
       - ".github/workflows/schoolday-build-check.yml"
