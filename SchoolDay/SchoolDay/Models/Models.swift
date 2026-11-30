@@ -1,0 +1,262 @@
+import Foundation
+
+// MARK: - 학교
+
+enum SchoolLevel: String, Codable, CaseIterable, Identifiable, Hashable {
+    case elementary, middle, high
+
+    var id: String { rawValue }
+
+    /// NEIS `SCHUL_KND_SC_NM` 값
+    var neisName: String {
+        switch self {
+        case .elementary: return "초등학교"
+        case .middle: return "중학교"
+        case .high: return "고등학교"
+        }
+    }
+
+    init?(neisName: String) {
+        guard let match = SchoolLevel.allCases.first(where: { $0.neisName == neisName }) else { return nil }
+        self = match
+    }
+
+    /// 학교급별 NEIS 시간표 서비스 이름
+    var timetableService: String {
+        switch self {
+        case .elementary: return "elsTimetable"
+        case .middle: return "misTimetable"
+        case .high: return "hisTimetable"
+        }
+    }
+
+    var grades: [Int] {
+        self == .elementary ? Array(1...6) : Array(1...3)
+    }
+
+    var defaultLessonMinutes: Int {
+        switch self {
+        case .elementary: return 40
+        case .middle: return 45
+        case .high: return 50
+        }
+    }
+}
+
+struct EducationOffice: Identifiable, Hashable {
+    let code: String
+    let name: String
+    var id: String { code }
+
+    /// NEIS 시도교육청 코드 (ATPT_OFCDC_SC_CODE)
+    static let all: [EducationOffice] = [
+        .init(code: "B10", name: "서울"), .init(code: "C10", name: "부산"),
+        .init(code: "D10", name: "대구"), .init(code: "E10", name: "인천"),
+        .init(code: "F10", name: "광주"), .init(code: "G10", name: "대전"),
+        .init(code: "H10", name: "울산"), .init(code: "I10", name: "세종"),
+        .init(code: "J10", name: "경기"), .init(code: "K10", name: "강원"),
+        .init(code: "M10", name: "충북"), .init(code: "N10", name: "충남"),
+        .init(code: "P10", name: "전북"), .init(code: "Q10", name: "전남"),
+        .init(code: "R10", name: "경북"), .init(code: "S10", name: "경남"),
+        .init(code: "T10", name: "제주"),
+    ]
+}
+
+struct School: Codable, Hashable, Identifiable {
+    let officeCode: String
+    let officeName: String
+    let code: String
+    let name: String
+    let kind: String
+    let region: String
+    let address: String
+    let phone: String
+    let homepage: String
+    let coeducation: String
+    let foundation: String
+
+    var id: String { officeCode + "-" + code }
+    var level: SchoolLevel? { SchoolLevel(neisName: kind) }
+}
+
+struct StudentProfile: Codable, Hashable {
+    var school: School
+    var grade: Int
+    var classNumber: String
+    var number: Int?
+
+    var classLabel: String { "\(grade)학년 \(classNumber)반" }
+    var cacheKey: String { "\(school.id)-\(grade)-\(classNumber)" }
+}
+
+// MARK: - 급식
+
+struct Dish: Codable, Hashable, Identifiable {
+    let name: String
+    let allergens: [Int]
+    var id: String { name }
+}
+
+struct Meal: Codable, Hashable, Identifiable {
+    /// yyyyMMdd
+    let date: String
+    /// 1 조식, 2 중식, 3 석식
+    let typeCode: Int
+    let typeName: String
+    let dishes: [Dish]
+    let calories: String?
+    let origins: [String]
+    let nutrients: [String]
+
+    var id: String { "\(date)-\(typeCode)" }
+
+    var allergenCodes: [Int] {
+        Array(Set(dishes.flatMap(\.allergens))).sorted()
+    }
+
+    var displayTypeName: String {
+        switch typeCode {
+        case 1: return "아침"
+        case 2: return "점심"
+        case 3: return "저녁"
+        default: return typeName
+        }
+    }
+}
+
+enum Allergen {
+    /// 식품의약품안전처 고시 알레르기 유발 식품 번호 (NEIS 급식 메뉴 괄호 안 숫자)
+    static let names: [Int: String] = [
+        1: "난류", 2: "우유", 3: "메밀", 4: "땅콩", 5: "대두", 6: "밀", 7: "고등어",
+        8: "게", 9: "새우", 10: "돼지고기", 11: "복숭아", 12: "토마토", 13: "아황산류",
+        14: "호두", 15: "닭고기", 16: "쇠고기", 17: "오징어", 18: "조개류", 19: "잣",
+    ]
+
+    static func name(_ code: Int) -> String { names[code] ?? "\(code)번" }
+}
+
+// MARK: - 시간표
+
+struct TimetableEntry: Codable, Hashable, Identifiable {
+    /// yyyyMMdd
+    let date: String
+    let period: Int
+    let subject: String
+    var id: String { "\(date)-\(period)" }
+}
+
+/// NEIS는 교시별 시작·종료 시각을 제공하지 않는다.
+/// 그래서 수업 시간은 사용자가 MY에서 설정하는 값으로 계산한다.
+struct PeriodSettings: Codable, Hashable {
+    var startHour: Int
+    var startMinute: Int
+    var lessonMinutes: Int
+    var breakMinutes: Int
+    var lunchAfterPeriod: Int
+    var lunchMinutes: Int
+
+    static func `default`(for level: SchoolLevel?) -> PeriodSettings {
+        PeriodSettings(
+            startHour: 9, startMinute: 0,
+            lessonMinutes: level?.defaultLessonMinutes ?? 45,
+            breakMinutes: 10, lunchAfterPeriod: 4, lunchMinutes: 60
+        )
+    }
+
+    /// 자정 기준 분 단위 (시작, 종료)
+    func range(for period: Int) -> (start: Int, end: Int) {
+        var cursor = startHour * 60 + startMinute
+        var index = 1
+        while index < period {
+            cursor += lessonMinutes + (index == lunchAfterPeriod ? lunchMinutes : breakMinutes)
+            index += 1
+        }
+        return (cursor, cursor + lessonMinutes)
+    }
+
+    func label(for period: Int) -> String {
+        let r = range(for: period)
+        return "\(Self.clock(r.start)) – \(Self.clock(r.end))"
+    }
+
+    static func clock(_ minutes: Int) -> String {
+        String(format: "%02d:%02d", (minutes / 60) % 24, minutes % 60)
+    }
+}
+
+// MARK: - 학사일정
+
+enum EventKind: String, Codable, Hashable {
+    case holiday, dayOff, vacation, exam, event
+
+    var title: String {
+        switch self {
+        case .holiday: return "공휴일"
+        case .dayOff: return "휴업일"
+        case .vacation: return "방학·개학"
+        case .exam: return "시험"
+        case .event: return "행사"
+        }
+    }
+}
+
+struct SchoolEvent: Codable, Hashable, Identifiable {
+    /// yyyyMMdd
+    let date: String
+    let name: String
+    let detail: String
+    /// NEIS `SBTR_DD_SC_NM` (공휴일 / 휴업일 / 해당없음)
+    let dayType: String
+    /// 해당 행사가 적용되지 않는 학년 (NEIS 학년별 YN이 "N"인 학년)
+    let excludedGrades: [Int]
+
+    var id: String { "\(date)-\(name)" }
+
+    /// 색상 구분용 분류. dayType은 NEIS 값 그대로, 나머지는 행사명 키워드로 판단한다.
+    var kind: EventKind {
+        if dayType == "공휴일" { return .holiday }
+        if name.contains("방학") || name.contains("개학") { return .vacation }
+        if name.contains("고사") || name.contains("시험") || name.contains("평가") { return .exam }
+        if dayType == "휴업일" { return .dayOff }
+        return .event
+    }
+
+    func applies(toGrade grade: Int) -> Bool { !excludedGrades.contains(grade) }
+}
+
+// MARK: - 설정
+
+enum Appearance: String, Codable, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return "시스템 설정"
+        case .light: return "라이트"
+        case .dark: return "다크"
+        }
+    }
+}
+
+enum AppTab: Hashable {
+    case home, timetable, meal, my
+}
+
+enum MealMode: String, CaseIterable, Identifiable {
+    case daily, weekly
+    var id: String { rawValue }
+    var title: String { self == .daily ? "일간" : "주간" }
+}
+
+/// 화면 공통 로딩 상태
+enum LoadState<Value> {
+    case loading
+    case loaded(Value)
+    case failed(String)
+
+    var value: Value? {
+        if case .loaded(let value) = self { return value }
+        return nil
+    }
+}
