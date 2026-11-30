@@ -116,7 +116,7 @@ struct HomeView: View {
     }
 
     private var greeting: String {
-        switch SDCalendar.minutesOfDay(today) / 60 {
+        switch SDCalendar.minutesOfDay(DebugScreenshot.now(today)) / 60 {
         case 5..<11: return "좋은 아침이에요!"
         case 11..<13: return "오늘 급식은 확인했나요?"
         default: return "오늘도 즐거운 학교생활!"

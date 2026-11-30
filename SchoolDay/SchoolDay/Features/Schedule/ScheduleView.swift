@@ -363,7 +363,7 @@ struct AddEventSheet: View {
                 isTitleFocused = DebugScreenshot.screen == nil
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
     }
 }

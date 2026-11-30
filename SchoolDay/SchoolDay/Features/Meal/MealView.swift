@@ -390,7 +390,7 @@ private struct WeeklyMealRow: View {
 
             VStack(alignment: .leading, spacing: SDSpace.xs) {
                 if let meal, !meal.dishes.isEmpty {
-                    Text(meal.dishes.map(\.name).joined(separator: " · "))
+                    Text(meal.dishes.map(\.name).joined(separator: ", "))
                         .font(.sdSub)
                         .foregroundStyle(Color.sdText)
                         .lineSpacing(3)
