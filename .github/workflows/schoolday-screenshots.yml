@@ -1,6 +1,7 @@
 name: 스쿨데이 screenshots
 
 # 시뮬레이터에서 스쿨데이(디버그 빌드)를 띄워 주요 화면을 캡처한다. 화면 속 데이터는 나이스 실제 응답이다.
+# 수업 중 상태가 보이도록 앱 안의 현재 시각만 11:05로 맞춘다.
 # 수동 실행: Actions 탭 > 스쿨데이 screenshots > Run workflow
 # 결과는 schoolday-screenshots 브랜치와 artifacts
 on:
@@ -53,7 +54,7 @@ jobs:
 
           shoot() {  # $1 파일 이름, $2 화면 이름
             xcrun simctl terminate "$UDID" "$BID" || true
-            xcrun simctl launch "$UDID" "$BID" -screenshotScreen "$2"
+            xcrun simctl launch "$UDID" "$BID" -screenshotScreen "$2" -screenshotTime 1105
             sleep 12
             xcrun simctl io "$UDID" screenshot "shots/${MODE}-$1.png"
           }
@@ -82,6 +83,9 @@ jobs:
           shoot 03-meal meal
           shoot 04-schedule schedule
           shoot 05-my my
+          shoot 06-meal-weekly meal-weekly
+          shoot 07-timetable-edit timetable-edit
+          shoot 08-home-bottom home-bottom
           ls -la shots
 
       - name: Push screenshots to schoolday-screenshots branch

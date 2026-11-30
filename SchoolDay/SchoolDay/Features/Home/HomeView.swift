@@ -6,6 +6,8 @@ enum HomeRoute: Hashable {
     case notifications
 }
 
+/// 홈. 위에서부터 중요한 순서로 놓는다.
+/// ① 지금 수업(가장 크게) → ② 오늘 시간표 흐름 → ③ 급식 → ④ 다가오는 일정 → ⑤ 바로가기
 struct HomeView: View {
     let profile: StudentProfile
 
@@ -22,14 +24,16 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: Binding(get: { app.homePath }, set: { app.homePath = $0 })) {
             ScrollView {
-                VStack(alignment: .leading, spacing: SDSpace.l) {
-                    header
-                    if model.isStale { SDNotice(kind: .stale) }
-                    if model.isTruncated { SDNotice(kind: .truncated) }
-                    timetableCard
-                    mealCard
-                    scheduleCard
-                    quickMenu
+                VStack(alignment: .leading, spacing: SDSpace.xxl) {
+                    VStack(alignment: .leading, spacing: SDSpace.l) {
+                        header
+                        if model.isStale { SDNotice(kind: .stale) }
+                        if model.isTruncated { SDNotice(kind: .truncated) }
+                        timetableSection
+                    }
+                    mealSection
+                    scheduleSection
+                    shortcuts
                 }
                 .padding(.horizontal, SDSpace.xl)
                 .padding(.bottom, SDSpace.xxl)
@@ -60,33 +64,55 @@ struct HomeView: View {
     // MARK: 상단
 
     private var header: some View {
-        HStack(alignment: .top, spacing: SDSpace.s) {
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            HStack(spacing: SDSpace.s) {
+                NavigationLink(value: HomeRoute.schoolInfo) {
+                    HStack(spacing: SDSpace.xs) {
+                        Text(profile.school.name)
+                            .font(.sdSubStrong)
+                            .foregroundStyle(Color.sdText)
+                            .lineLimit(1)
+                        Text(profile.classLabel)
+                            .font(.sdSub)
+                            .foregroundStyle(Color.sdSubText)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color.sdSubText)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(profile.school.name) \(profile.classLabel), 학교 정보")
+
+                Spacer(minLength: 0)
+
+                NavigationLink(value: HomeRoute.notifications) {
+                    Image(systemName: app.notificationSettings.isAnyEnabled ? "bell.fill" : "bell")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.sdText)
+                        .frame(width: 40, height: 40)
+                        .background(Color.sdSurface, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("알림 설정")
+            }
+
             VStack(alignment: .leading, spacing: SDSpace.xs) {
                 Text(SDCalendar.string(today, "M월 d일 EEEE"))
-                    .font(.sdCaptionStrong)
+                    .font(.sdSub)
                     .foregroundStyle(Color.sdSubText)
                 Text(greeting)
                     .font(.sdScreenTitle)
                     .foregroundStyle(Color.sdText)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("\(profile.school.name) · \(profile.classLabel)")
-                    .font(.sdCaption)
-                    .foregroundStyle(Color.sdSubText)
             }
             .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            NavigationLink(value: HomeRoute.notifications) {
-                Image(systemName: app.notificationSettings.isAnyEnabled ? "bell.fill" : "bell")
-                    .font(.title3)
-                    .foregroundStyle(Color.sdText)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("알림 설정")
         }
-        .padding(.top, SDSpace.l)
-        .padding(.bottom, SDSpace.xs)
+        .padding(.top, SDSpace.xs)
     }
 
     private var greeting: String {
@@ -97,90 +123,89 @@ struct HomeView: View {
         }
     }
 
-    // MARK: ① 오늘의 시간표
+    // MARK: ① 지금 수업 + ② 오늘 시간표 흐름
 
-    private var timetableCard: some View {
-        SDCard {
-            VStack(alignment: .leading, spacing: SDSpace.s) {
-                SDCardHeader(
-                    title: "오늘의 시간표",
-                    subtitle: SDCalendar.string(today, "EEEE"),
-                    actionTitle: "전체 보기",
-                    action: { app.open(.timetable) }
+    @ViewBuilder
+    private var timetableSection: some View {
+        switch model.timetable {
+        case .loading:
+            SDCard { SDLoading() }
+        case .failed(let message):
+            SDCard {
+                SDStateMessage(
+                    systemImage: "exclamationmark.triangle", title: "시간표를 불러오지 못했어요",
+                    message: message, retry: { retryCount += 1 }
                 )
-                switch model.timetable {
-                case .loading:
-                    SDLoading()
-                case .failed(let message):
-                    SDStateMessage(
-                        systemImage: "exclamationmark.triangle", title: "시간표를 불러오지 못했어요",
-                        message: message, retry: { retryCount += 1 }
-                    )
-                case .loaded(let weekEntries):
-                    let entries = app.periods(on: today, weekEntries: weekEntries)
-                    if entries.isEmpty {
-                        SDStateMessage(
-                            systemImage: "moon.zzz",
-                            title: SDCalendar.isWeekend(today) ? "오늘은 수업이 없는 날이에요" : "등록된 시간표가 없어요"
+            }
+        case .loaded(let weekEntries):
+            let periods = app.periods(on: today, weekEntries: weekEntries)
+            TimelineView(.everyMinute) { context in
+                let clock = DebugScreenshot.now(context.date)
+                let isToday = SDCalendar.isSameDay(clock, today)
+                let now = SDCalendar.minutesOfDay(clock)
+                VStack(alignment: .leading, spacing: SDSpace.m) {
+                    Button {
+                        app.open(.timetable)
+                    } label: {
+                        NowBlock(
+                            moment: isToday
+                                ? ClassMoment.resolve(periods: periods, settings: app.periodSettings, nowMinutes: now)
+                                : (periods.isEmpty ? .noClass : .finished(lastPeriod: periods.last?.period ?? 0)),
+                            settings: app.periodSettings,
+                            isWeekend: SDCalendar.isWeekend(today)
                         )
-                    } else {
-                        TimelineView(.everyMinute) { context in
-                            let statuses = PeriodRow.statuses(
-                                for: entries, settings: app.periodSettings,
-                                isToday: SDCalendar.isSameDay(context.date, today),
-                                nowMinutes: SDCalendar.minutesOfDay(context.date)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("시간표 전체 보기")
+
+                    if !periods.isEmpty {
+                        TodayStrip(
+                            periods: periods,
+                            statuses: PeriodStatus.map(
+                                for: periods, settings: app.periodSettings, isToday: isToday, nowMinutes: now
                             )
-                            VStack(spacing: 0) {
-                                ForEach(entries) { entry in
-                                    PeriodRow(
-                                        item: entry,
-                                        timeLabel: app.periodSettings.label(for: entry.period),
-                                        status: statuses[entry.period] ?? .normal
-                                    )
-                                }
-                            }
-                            .padding(.horizontal, -SDSpace.m)
-                        }
+                        )
                     }
                 }
             }
         }
     }
 
-    // MARK: ② 오늘의 급식
+    // MARK: ③ 오늘의 급식
 
-    private var mealCard: some View {
-        SDCard {
-            VStack(alignment: .leading, spacing: SDSpace.m) {
-                SDCardHeader(
-                    title: "오늘의 급식",
-                    subtitle: todayMeal?.displayTypeName,
-                    actionTitle: "자세히",
-                    action: {
-                        app.mealMode = .daily
-                        app.open(.meal)
-                    }
-                )
-                switch model.meals {
-                case .loading:
-                    SDLoading()
-                case .failed(let message):
+    private var mealSection: some View {
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            SDSectionHeader(title: "오늘의 급식", detail: todayMeal?.displayTypeName) {
+                Button {
+                    app.mealMode = .daily
+                    app.open(.meal)
+                } label: {
+                    SDMoreLabel(title: "자세히")
+                }
+                .buttonStyle(.plain)
+            }
+
+            switch model.meals {
+            case .loading:
+                SDCard { SDLoading() }
+            case .failed(let message):
+                SDCard {
                     SDStateMessage(
                         systemImage: "exclamationmark.triangle", title: "급식을 불러오지 못했어요",
                         message: message, retry: { retryCount += 1 }
                     )
-                case .loaded:
+                }
+            case .loaded:
+                VStack(spacing: 0) {
                     if let meal = todayMeal {
-                        VStack(alignment: .leading, spacing: SDSpace.s) {
-                            ForEach(meal.dishes) { DishRow(dish: $0, mark: app.mark(for: $0.name)) }
-                        }
-                        mealFacts(meal)
+                        mealSummary(meal)
                     } else {
                         SDStateMessage(systemImage: "fork.knife", title: "등록된 급식 정보가 없어요")
+                            .padding(SDSpace.l)
                     }
-                    Divider().overlay(Color.sdSeparator)
                     tomorrowPreview
                 }
+                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
             }
         }
     }
@@ -193,168 +218,326 @@ struct HomeView: View {
 
     private var todayMeal: Meal? { primaryMeal(on: today) }
 
-    @ViewBuilder
-    private func mealFacts(_ meal: Meal) -> some View {
-        VStack(alignment: .leading, spacing: SDSpace.xs) {
-            if let calories = meal.calories {
-                Label(calories, systemImage: "flame")
+    private func mealSummary(_ meal: Meal) -> some View {
+        VStack(alignment: .leading, spacing: SDSpace.l) {
+            // 메뉴는 두 줄로 나눠 한눈에 들어오게 한다. (알레르기 번호는 급식 탭에서)
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: SDSpace.l, alignment: .topLeading),
+                          GridItem(.flexible(), alignment: .topLeading)],
+                alignment: .leading, spacing: SDSpace.m
+            ) {
+                ForEach(meal.dishes) { dish in
+                    DishRow(dish: dish, mark: app.mark(for: dish.name), showsAllergens: false)
+                }
             }
-            if !meal.allergenCodes.isEmpty {
-                Label(
-                    "알레르기 " + meal.allergenCodes.map(Allergen.name).joined(separator: ", "),
-                    systemImage: "exclamationmark.circle"
-                )
+
+            HStack(alignment: .top, spacing: SDSpace.s) {
+                if let calories = meal.calories {
+                    SDTag(text: calories)
+                }
+                if !meal.allergenCodes.isEmpty {
+                    Text("알레르기 " + meal.allergenCodes.map(Allergen.name).joined(separator: ", "))
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSubText)
+                        .lineLimit(2)
+                        .padding(.top, 3)
+                }
             }
         }
-        .font(.sdCaption)
-        .foregroundStyle(Color.sdSubText)
-        .labelStyle(.titleAndIcon)
+        .padding(SDSpace.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var tomorrowPreview: some View {
         let meal = primaryMeal(on: SDCalendar.addDays(1, to: today))
-        return HStack(alignment: .firstTextBaseline, spacing: SDSpace.s) {
+        return HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
             Text("내일")
                 .font(.sdCaptionStrong)
-                .foregroundStyle(Color.sdPrimary)
+                .foregroundStyle(Color.sdSecondaryText)
             Text(meal.map { $0.dishes.map(\.name).joined(separator: ", ") } ?? "등록된 급식 정보가 없어요")
                 .font(.sdCaption)
                 .foregroundStyle(Color.sdSubText)
-                .lineLimit(2)
+                .lineLimit(1)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, SDSpace.l)
+        .padding(.vertical, SDSpace.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.sdFill.opacity(0.6))
+        .clipShape(
+            UnevenRoundedRectangle(
+                bottomLeadingRadius: SDRadius.card, bottomTrailingRadius: SDRadius.card, style: .continuous
+            )
+        )
+        .accessibilityElement(children: .combine)
     }
 
-    // MARK: ③ 학교 일정
+    // MARK: ④ 다가오는 일정
 
-    private var scheduleCard: some View {
-        SDCard {
-            VStack(alignment: .leading, spacing: SDSpace.m) {
+    private var scheduleSection: some View {
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            SDSectionHeader(title: "다가오는 일정") {
                 NavigationLink(value: HomeRoute.schedule) {
-                    HStack {
-                        Text("학교 일정").font(.sdCardTitle).foregroundStyle(Color.sdText)
-                        Spacer()
-                        HStack(spacing: 2) {
-                            Text("전체 보기")
-                            Image(systemName: "chevron.right").imageScale(.small)
-                        }
-                        .font(.sdCaptionStrong)
-                        .foregroundStyle(Color.sdSubText)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                    SDMoreLabel(title: "전체 보기")
                 }
                 .buttonStyle(.plain)
+            }
 
-                switch model.events {
-                case .loading:
-                    SDLoading()
-                case .failed(let message):
+            switch model.events {
+            case .loading:
+                SDCard { SDLoading() }
+            case .failed(let message):
+                SDCard {
                     SDStateMessage(
                         systemImage: "exclamationmark.triangle", title: "일정을 불러오지 못했어요",
                         message: message, retry: { retryCount += 1 }
                     )
-                case .loaded(let schoolEvents):
-                    let ymd = SDCalendar.ymd(today)
-                    let events = (schoolEvents + app.customEvents.filter { $0.date >= ymd })
-                        .sorted { ($0.date, $0.name) < ($1.date, $1.name) }
-                    if events.isEmpty {
-                        SDStateMessage(systemImage: "calendar", title: "다가오는 일정이 없어요")
-                    } else {
-                        VStack(spacing: SDSpace.m) {
-                            ForEach(events.prefix(4)) { event in
-                                EventRow(event: event, today: today)
-                            }
+                }
+            case .loaded(let schoolEvents):
+                let ymd = SDCalendar.ymd(today)
+                let groups = EventGroup.make(from: schoolEvents + app.customEvents)
+                    .filter { $0.endDate >= ymd }
+                if groups.isEmpty {
+                    SDCard { SDStateMessage(systemImage: "calendar", title: "다가오는 일정이 없어요") }
+                } else {
+                    // 카드 없이 배경 위에 바로 놓아 위쪽 급식 카드와 리듬을 다르게 한다.
+                    VStack(spacing: SDSpace.l) {
+                        ForEach(groups.prefix(3)) { group in
+                            EventGroupRow(group: group, today: today)
                         }
                     }
+                    .padding(.horizontal, SDSpace.xs)
                 }
             }
         }
     }
 
-    // MARK: ④ 빠른 메뉴
+    // MARK: ⑤ 바로가기
 
-    private var quickMenu: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: SDSpace.m), GridItem(.flexible())], spacing: SDSpace.m) {
+    private var shortcuts: some View {
+        HStack(alignment: .top, spacing: 0) {
             Button {
                 app.open(.timetable)
             } label: {
-                QuickMenuLabel(title: "전체 시간표", systemImage: "calendar.day.timeline.left")
+                ShortcutLabel(title: "전체 시간표", systemImage: "calendar.day.timeline.left")
             }
             Button {
                 app.mealMode = .weekly
                 app.open(.meal)
             } label: {
-                QuickMenuLabel(title: "주간 급식", systemImage: "fork.knife")
+                ShortcutLabel(title: "주간 급식", systemImage: "fork.knife")
             }
             NavigationLink(value: HomeRoute.schedule) {
-                QuickMenuLabel(title: "학사 일정", systemImage: "calendar")
+                ShortcutLabel(title: "학사 일정", systemImage: "calendar")
             }
             NavigationLink(value: HomeRoute.schoolInfo) {
-                QuickMenuLabel(title: "학교 정보", systemImage: "building.columns")
+                ShortcutLabel(title: "학교 정보", systemImage: "building.columns")
             }
         }
         .buttonStyle(.plain)
+        .padding(.vertical, SDSpace.l)
+        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
 }
 
-private struct QuickMenuLabel: View {
+// MARK: - 지금 수업 블록
+
+/// 홈에서 가장 크게 보여주는 블록. 수업 중이거나 다음 수업이 있으면 블루 면, 아니면 흰 면.
+private struct NowBlock: View {
+    let moment: ClassMoment
+    let settings: PeriodSettings
+    let isWeekend: Bool
+
+    var body: some View {
+        switch moment {
+        case .inClass(let current, let minutesLeft, let progress, let next):
+            filled {
+                top(
+                    eyebrow: "지금 \(current.period)교시",
+                    title: current.subject,
+                    detail: settings.label(for: current.period),
+                    number: ClassMoment.durationText(minutesLeft), unit: "남음"
+                )
+                ProgressView(value: min(max(progress, 0), 1))
+                    .tint(.white)
+                    .background(Color.white.opacity(0.25), in: Capsule())
+                    .accessibilityLabel("수업 진행")
+                footer(next.map { "다음  \($0.period)교시 \($0.subject) · \(PeriodSettings.clock(settings.range(for: $0.period).start))" }
+                    ?? "오늘 마지막 수업이에요")
+            }
+        case .upcoming(let next, let minutesUntil, let isFirst):
+            filled {
+                top(
+                    eyebrow: isFirst ? "첫 수업 · \(next.period)교시" : "다음 수업 · \(next.period)교시",
+                    title: next.subject,
+                    detail: settings.label(for: next.period),
+                    number: ClassMoment.durationText(minutesUntil), unit: "뒤 시작"
+                )
+                if !next.memo.isEmpty {
+                    footer(next.memo)
+                }
+            }
+        case .finished(let lastPeriod):
+            plain(
+                systemImage: "checkmark.circle.fill",
+                title: "오늘 수업을 모두 마쳤어요",
+                message: "\(lastPeriod)교시까지 수고했어요."
+            )
+        case .noClass:
+            plain(
+                systemImage: "moon.zzz.fill",
+                title: isWeekend ? "오늘은 수업이 없는 날이에요" : "등록된 시간표가 없어요",
+                message: isWeekend ? "푹 쉬고 월요일에 만나요." : "시간표 탭에서 직접 입력할 수 있어요."
+            )
+        }
+    }
+
+    private func filled<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: SDSpace.l) { content() }
+            .padding(SDSpace.xl)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.sdHero, in: RoundedRectangle(cornerRadius: SDRadius.hero, style: .continuous))
+            .accessibilityElement(children: .combine)
+    }
+
+    private func top(eyebrow: String, title: String, detail: String, number: String, unit: String) -> some View {
+        HStack(alignment: .bottom, spacing: SDSpace.m) {
+            VStack(alignment: .leading, spacing: SDSpace.xs) {
+                Text(eyebrow)
+                    .font(.sdCaptionStrong)
+                    .foregroundStyle(.white.opacity(0.85))
+                Text(title)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                Text(detail)
+                    .font(.sdSub)
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            Spacer(minLength: SDSpace.s)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(number)
+                    .font(.sdDisplayNumber)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(unit)
+                    .font(.sdCaptionStrong)
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .layoutPriority(1)
+        }
+    }
+
+    private func footer(_ text: String) -> some View {
+        Text(text)
+            .font(.sdCaption)
+            .foregroundStyle(.white.opacity(0.9))
+            .lineLimit(1)
+    }
+
+    private func plain(systemImage: String, title: String, message: String) -> some View {
+        HStack(spacing: SDSpace.l) {
+            Image(systemName: systemImage)
+                .font(.title2)
+                .foregroundStyle(Color.sdPrimary)
+                .frame(width: 48, height: 48)
+                .background(Color.sdPrimarySoft, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.sdCardTitle).foregroundStyle(Color.sdText)
+                Text(message).font(.sdCaption).foregroundStyle(Color.sdSubText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(SDSpace.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.hero, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - 오늘 시간표 흐름
+
+/// 오늘 수업을 가로로 훑어보는 띠. 자세한 목록은 시간표 탭에 있다.
+private struct TodayStrip: View {
+    let periods: [DisplayPeriod]
+    let statuses: [Int: PeriodStatus]
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: SDSpace.s) {
+                    ForEach(periods) { item in
+                        tile(item, status: statuses[item.period] ?? .normal)
+                            .id(item.period)
+                    }
+                }
+                .padding(.horizontal, SDSpace.xl)
+            }
+            .padding(.horizontal, -SDSpace.xl)
+            .onAppear {
+                // 지금 또는 다음 수업이 보이는 위치에서 시작한다.
+                let focus = periods.first { item in
+                    let status = statuses[item.period] ?? .normal
+                    return status == .current || status == .next
+                }
+                if let focus {
+                    proxy.scrollTo(focus.period, anchor: .center)
+                }
+            }
+        }
+    }
+
+    private func tile(_ item: DisplayPeriod, status: PeriodStatus) -> some View {
+        let tone = SubjectColor.tone(index: item.colorIndex, subject: item.subject)
+        return VStack(alignment: .leading, spacing: SDSpace.xs) {
+            Text("\(item.period)교시")
+                .font(.sdMicro)
+                .foregroundStyle(tone.ink)
+            Text(item.subject)
+                .font(.sdCaptionStrong)
+                .foregroundStyle(Color.sdText)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .padding(SDSpace.m)
+        .frame(width: 92, height: 72, alignment: .topLeading)
+        .background(tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .overlay {
+            if status == .current {
+                RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
+                    .strokeBorder(Color.sdHero, lineWidth: 2)
+            }
+        }
+        .opacity(status == .done ? 0.45 : 1)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(status == .current ? "수업 중" : (status == .done ? "끝남" : ""))
+    }
+}
+
+// MARK: - 바로가기
+
+private struct ShortcutLabel: View {
     let title: String
     let systemImage: String
 
     var body: some View {
-        HStack(spacing: SDSpace.m) {
+        VStack(spacing: SDSpace.s) {
             Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+                .font(.title3.weight(.medium))
                 .foregroundStyle(Color.sdPrimary)
-                .frame(width: 24)
+                .frame(height: 28)
             Text(title)
-                .font(.sdBodyStrong)
-                .foregroundStyle(Color.sdText)
+                .font(.sdCaptionStrong)
+                .foregroundStyle(Color.sdSecondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, SDSpace.l)
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 60)
         .contentShape(Rectangle())
-    }
-}
-
-/// 일정 한 줄 (홈 · 학사일정 공용)
-struct EventRow: View {
-    let event: SchoolEvent
-    var today: Date? = nil
-
-    private var dateText: String {
-        guard let date = SDCalendar.date(fromYMD: event.date) else { return event.date }
-        if let today, SDCalendar.isSameDay(date, today) { return "오늘" }
-        return SDCalendar.string(date, "M.d (E)")
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
-            Circle()
-                .fill(event.kind.color)
-                .frame(width: 8, height: 8)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(event.name)
-                    .font(.sdBodyStrong)
-                    .foregroundStyle(Color.sdText)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !event.detail.isEmpty {
-                    Text(event.detail)
-                        .font(.sdCaption)
-                        .foregroundStyle(Color.sdSubText)
-                }
-            }
-            Spacer(minLength: SDSpace.s)
-            Text(dateText)
-                .font(.sdCaption)
-                .monospacedDigit()
-                .foregroundStyle(Color.sdSubText)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

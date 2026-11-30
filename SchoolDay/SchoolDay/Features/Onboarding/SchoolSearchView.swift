@@ -121,10 +121,10 @@ struct SchoolSearchView: View {
                     Image(systemName: "chevron.down").imageScale(.small)
                 }
                 .font(.sdCaptionStrong)
-                .foregroundStyle(Color.sdText)
+                .foregroundStyle(Color.sdSecondaryText)
                 .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background(Color.sdFill, in: Capsule())
+                .frame(minHeight: 34)
+                .background(Color.sdSurface, in: Capsule())
                 .frame(minHeight: 44)
             }
             .accessibilityLabel("시도교육청 선택")

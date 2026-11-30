@@ -80,21 +80,19 @@ struct TimetableView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: SDSpace.l) {
-                    SDPeriodBar(
-                        title: SDCalendar.weekTitle(startingAt: model.weekStart),
-                        resetTitle: model.isDefaultWeek ? nil : "이번 주",
-                        onPrevious: { model.moveWeek(by: -1) },
-                        onNext: { model.moveWeek(by: 1) },
-                        onReset: { model.resetToToday() }
-                    )
-                    dayPicker
+                    VStack(spacing: SDSpace.s) {
+                        SDPeriodBar(
+                            title: SDCalendar.weekTitle(startingAt: model.weekStart),
+                            resetTitle: model.isDefaultWeek ? nil : "이번 주",
+                            onPrevious: { model.moveWeek(by: -1) },
+                            onNext: { model.moveWeek(by: 1) },
+                            onReset: { model.resetToToday() }
+                        )
+                        SDWeekStrip(days: model.days, selected: model.selectedDay) { model.selectedDay = $0 }
+                    }
                     if model.isStale { SDNotice(kind: .stale) }
                     if model.isTruncated { SDNotice(kind: .truncated) }
-                    dayCard
-                    Text("과목은 학교가 나이스에 등록한 정보예요. 연필 표시는 직접 수정한 과목이에요. 수업 시간은 MY에서 설정한 값으로 계산해요.")
-                        .font(.sdCaption)
-                        .foregroundStyle(Color.sdSubText)
-                        .padding(.horizontal, SDSpace.xs)
+                    dayContent
                 }
                 .padding(.horizontal, SDSpace.xl)
                 .padding(.bottom, SDSpace.xxl)
@@ -145,8 +143,7 @@ struct TimetableView: View {
                 TimetableShareSheet(
                     title: "\(profile.school.name) \(profile.classLabel)",
                     days: model.days,
-                    columns: model.days.map { app.periods(on: $0, weekEntries: model.weekEntries) },
-                    settings: app.periodSettings
+                    columns: model.days.map { app.periods(on: $0, weekEntries: model.weekEntries) }
                 )
             }
             .confirmationDialog(
@@ -171,56 +168,25 @@ struct TimetableView: View {
         return model.weekEntries.first { $0.date == ymd && $0.period == period }?.subject
     }
 
-    // MARK: 요일 선택
-
-    private var dayPicker: some View {
-        HStack(spacing: SDSpace.s) {
-            ForEach(model.days, id: \.self) { day in
-                let isSelected = SDCalendar.isSameDay(day, model.selectedDay)
-                let isToday = SDCalendar.isSameDay(day, Date())
-                Button {
-                    model.selectedDay = day
-                } label: {
-                    VStack(spacing: SDSpace.xs) {
-                        Text(SDCalendar.string(day, "E"))
-                            .font(.sdCaptionStrong)
-                        Text(SDCalendar.string(day, "d"))
-                            .font(.sdBodyStrong)
-                            .monospacedDigit()
-                        Circle()
-                            .fill(isToday ? (isSelected ? Color.white : Color.sdPrimary) : Color.clear)
-                            .frame(width: 4, height: 4)
-                    }
-                    .foregroundStyle(isSelected ? Color.white : Color.sdText)
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .background(
-                        isSelected ? Color.sdPrimary : Color.sdSurface,
-                        in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(SDCalendar.string(day, "M월 d일 EEEE") + (isToday ? ", 오늘" : ""))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-            }
-        }
-    }
-
     // MARK: 선택한 날의 시간표
 
-    private var dayCard: some View {
-        SDCard {
-            switch model.state {
-            case .loading:
-                SDLoading()
-            case .failed(let message):
+    @ViewBuilder
+    private var dayContent: some View {
+        switch model.state {
+        case .loading:
+            SDCard { SDLoading() }
+        case .failed(let message):
+            SDCard {
                 SDStateMessage(
                     systemImage: "exclamationmark.triangle", title: "시간표를 불러오지 못했어요",
                     message: message, retry: { retryCount += 1 }
                 )
-            case .loaded:
-                let entries = app.periods(on: model.selectedDay, weekEntries: model.weekEntries)
-                if entries.isEmpty && model.weekEntries.isEmpty {
-                    // 학교가 이번 주 시간표를 등록하지 않은 경우: 직접 입력할 수 있게 한다.
+            }
+        case .loaded:
+            let periods = app.periods(on: model.selectedDay, weekEntries: model.weekEntries)
+            if periods.isEmpty && model.weekEntries.isEmpty {
+                // 학교가 이번 주 시간표를 등록하지 않은 경우: 직접 입력할 수 있게 한다.
+                SDCard {
                     SDStateMessage(
                         systemImage: "calendar.badge.exclamationmark",
                         title: "등록된 시간표가 없어요",
@@ -228,48 +194,160 @@ struct TimetableView: View {
                         retryTitle: "직접 입력하기",
                         retry: { edit(period: 1, schoolSubject: nil) }
                     )
-                } else if entries.isEmpty {
+                }
+            } else if periods.isEmpty {
+                SDCard {
                     SDStateMessage(
                         systemImage: "moon.zzz",
                         title: "수업이 없는 날이에요",
                         message: "공휴일이나 휴업일일 수 있어요."
                     )
-                } else {
-                    TimelineView(.everyMinute) { context in
-                        let statuses = PeriodRow.statuses(
-                            for: entries, settings: app.periodSettings,
-                            isToday: SDCalendar.isSameDay(context.date, model.selectedDay),
-                            nowMinutes: SDCalendar.minutesOfDay(context.date)
-                        )
-                        VStack(spacing: 0) {
-                            ForEach(entries) { entry in
-                                Button {
-                                    edit(period: entry.period, schoolSubject: schoolSubject(period: entry.period))
-                                } label: {
-                                    PeriodRow(
-                                        item: entry,
-                                        timeLabel: app.periodSettings.label(for: entry.period),
-                                        status: statuses[entry.period] ?? .normal
-                                    )
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityHint("눌러서 수정")
+                }
+            } else {
+                TimelineView(.everyMinute) { context in
+                    let clock = DebugScreenshot.now(context.date)
+                    let now = SDCalendar.minutesOfDay(clock)
+                    let statuses = PeriodStatus.map(
+                        for: periods, settings: app.periodSettings,
+                        isToday: SDCalendar.isSameDay(clock, model.selectedDay), nowMinutes: now
+                    )
+                    VStack(spacing: SDSpace.s) {
+                        ForEach(periods) { item in
+                            Button {
+                                edit(period: item.period, schoolSubject: schoolSubject(period: item.period))
+                            } label: {
+                                PeriodBlockRow(
+                                    item: item, settings: app.periodSettings,
+                                    status: statuses[item.period] ?? .normal, nowMinutes: now
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("눌러서 수정")
+
+                            if item.period == app.periodSettings.lunchAfterPeriod,
+                               periods.contains(where: { $0.period > item.period }) {
+                                lunchMarker
                             }
                         }
-                        .padding(.horizontal, -SDSpace.m)
                     }
-                    Button {
-                        edit(period: (entries.map(\.period).max() ?? 0) + 1, schoolSubject: nil)
-                    } label: {
-                        Label("교시 추가", systemImage: "plus")
-                            .font(.sdCaptionStrong)
-                            .foregroundStyle(Color.sdSubText)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
                 }
+
+                Button {
+                    edit(period: (periods.map(\.period).max() ?? 0) + 1, schoolSubject: nil)
+                } label: {
+                    Label("교시 추가", systemImage: "plus")
+                        .font(.sdSubStrong)
+                        .foregroundStyle(Color.sdSecondaryText)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(Color.sdFill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+                        .padding(.leading, 60)
+                }
+                .buttonStyle(.plain)
+
+                Text("과목은 학교가 나이스에 등록한 정보예요. 연필 표시는 직접 수정한 과목이고, 수업 시간은 MY에서 설정한 값으로 계산해요.")
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
+                    .padding(.horizontal, SDSpace.xs)
+                    .padding(.top, SDSpace.s)
             }
         }
+    }
+
+    /// 점심시간 표시 (MY에서 설정한 값)
+    private var lunchMarker: some View {
+        let start = app.periodSettings.range(for: app.periodSettings.lunchAfterPeriod).end
+        let end = start + app.periodSettings.lunchMinutes
+        return HStack(spacing: SDSpace.m) {
+            Image(systemName: "fork.knife")
+                .font(.caption)
+                .frame(width: 48, alignment: .trailing)
+            Text("점심시간 \(PeriodSettings.clock(start)) – \(PeriodSettings.clock(end))")
+                .font(.sdCaption)
+                .monospacedDigit()
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Color.sdSubText)
+        .padding(.vertical, SDSpace.xs)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 시간표 한 교시: 왼쪽에 시각, 오른쪽에 과목 블록
+private struct PeriodBlockRow: View {
+    let item: DisplayPeriod
+    let settings: PeriodSettings
+    let status: PeriodStatus
+    let nowMinutes: Int
+
+    private var isCurrent: Bool { status == .current }
+
+    var body: some View {
+        let range = settings.range(for: item.period)
+        let tone = SubjectColor.tone(index: item.colorIndex, subject: item.subject)
+
+        HStack(alignment: .center, spacing: SDSpace.m) {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(PeriodSettings.clock(range.start))
+                    .font(.sdSubStrong)
+                    .foregroundStyle(isCurrent ? Color.sdPrimary : Color.sdText)
+                Text(PeriodSettings.clock(range.end))
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
+            }
+            .monospacedDigit()
+            .frame(width: 48, alignment: .trailing)
+
+            HStack(spacing: SDSpace.m) {
+                Text("\(item.period)")
+                    .font(.sdNumber)
+                    .foregroundStyle(isCurrent ? Color.white : tone.ink)
+                    .frame(width: 20)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: SDSpace.xs) {
+                        Text(item.subject)
+                            .font(.sdBodyStrong)
+                            .foregroundStyle(isCurrent ? Color.white : Color.sdText)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if item.isEdited {
+                            Image(systemName: "pencil")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(isCurrent ? Color.white.opacity(0.8) : tone.ink)
+                                .accessibilityLabel("직접 수정함")
+                        }
+                    }
+                    if !item.memo.isEmpty {
+                        Text(item.memo)
+                            .font(.sdCaption)
+                            .foregroundStyle(isCurrent ? Color.white.opacity(0.85) : Color.sdSecondaryText)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                    }
+                }
+
+                Spacer(minLength: SDSpace.s)
+
+                if isCurrent {
+                    Text("\(ClassMoment.durationText(max(range.end - nowMinutes, 0))) 남음")
+                        .font(.sdCaptionStrong)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                } else if status == .next {
+                    SDTag(text: "다음", foreground: tone.ink, background: Color.sdSurface.opacity(0.7))
+                }
+            }
+            .padding(.horizontal, SDSpace.l)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .background(
+                isCurrent ? Color.sdHero : tone.fill,
+                in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
+            )
+        }
+        .opacity(status == .done ? 0.5 : 1)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.period)교시 \(item.subject), \(settings.label(for: item.period))")
+        .accessibilityValue(isCurrent ? "수업 중" : "")
     }
 }

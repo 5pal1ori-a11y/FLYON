@@ -12,6 +12,17 @@ enum DebugScreenshot {
         #endif
     }
 
+    /// 스크린샷에서 수업 중 화면을 보여주기 위한 시각 지정. `-screenshotTime 1105` → 오늘 11:05
+    static func now(_ date: Date) -> Date {
+        #if DEBUG
+        let raw = UserDefaults.standard.integer(forKey: "screenshotTime")
+        guard raw > 0 else { return date }
+        return SDCalendar.calendar.date(bySettingHour: raw / 100, minute: raw % 100, second: 0, of: date) ?? date
+        #else
+        return date
+        #endif
+    }
+
     /// 온보딩 화면을 찍는 경우 (학교 등록 전 상태)
     static var isOnboarding: Bool {
         guard let screen else { return false }

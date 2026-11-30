@@ -74,8 +74,10 @@ private struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
             Image(systemName: "graduationcap.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.sdPrimary)
+                .font(.system(size: 30))
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 64)
+                .background(Color.sdHero, in: RoundedRectangle(cornerRadius: SDRadius.hero, style: .continuous))
                 .padding(.bottom, SDSpace.xxl)
                 .accessibilityHidden(true)
 
@@ -84,10 +86,12 @@ private struct WelcomeView: View {
                 .foregroundStyle(Color.sdText)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text("오늘의 급식부터 시간표, 학교 일정까지\n한눈에 확인해요.")
-                .font(.sdBody)
-                .foregroundStyle(Color.sdSubText)
-                .padding(.top, SDSpace.m)
+            VStack(alignment: .leading, spacing: SDSpace.l) {
+                feature("calendar.day.timeline.left", "지금 수업과 남은 시간")
+                feature("fork.knife", "오늘 급식과 알레르기 정보")
+                feature("calendar", "시험 · 방학 · 학교 행사")
+            }
+            .padding(.top, SDSpace.xxl)
 
             Spacer()
             Spacer()
@@ -99,6 +103,20 @@ private struct WelcomeView: View {
         .padding(.bottom, SDSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.sdBackground)
+    }
+
+    private func feature(_ systemImage: String, _ text: String) -> some View {
+        HStack(spacing: SDSpace.m) {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.sdPrimary)
+                .frame(width: 40, height: 40)
+                .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+            Text(text)
+                .font(.sdBody)
+                .foregroundStyle(Color.sdSecondaryText)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -85,15 +85,27 @@ struct MealView: View {
     @State private var model = MealViewModel()
     @State private var retryCount = 0
 
-    private var visibleDates: [Date] {
-        app.mealMode == .daily ? [model.selectedDate] : model.weekDays
-    }
+    private var weekStart: Date { SDCalendar.startOfWeek(model.selectedDate) }
+
+    /// 월~일 7일. 주말에 급식이 나오는 학교(기숙사 등)도 있어 급식은 7일을 모두 보여준다.
+    private var weekDates: [Date] { (0..<7).map { SDCalendar.addDays($0, to: weekStart) } }
 
     private var contextKey: String { "\(profile.school.id)|\(app.refreshToken)" }
 
     private var reloadKey: String {
-        let months = Set(visibleDates.map(SDCalendar.monthKey)).sorted().joined(separator: ",")
+        let months = Set(weekDates.map(SDCalendar.monthKey)).sorted().joined(separator: ",")
         return "\(contextKey)|\(months)|\(retryCount)"
+    }
+
+    private var weekTitle: String {
+        let end = SDCalendar.addDays(6, to: weekStart)
+        let sameMonth = SDCalendar.monthKey(weekStart) == SDCalendar.monthKey(end)
+        return "\(SDCalendar.string(weekStart, "M월 d일")) – \(SDCalendar.string(end, sameMonth ? "d일" : "M월 d일"))"
+    }
+
+    private var shareMeal: Meal? {
+        guard app.mealMode == .daily, case .ready = model.phase else { return nil }
+        return model.meal(on: model.selectedDate)
     }
 
     var body: some View {
@@ -105,12 +117,37 @@ struct MealView: View {
                     }
                     .pickerStyle(.segmented)
 
+                    VStack(spacing: SDSpace.s) {
+                        SDPeriodBar(
+                            title: weekTitle,
+                            resetTitle: model.isToday ? nil : "오늘",
+                            onPrevious: { model.move(days: -7) },
+                            onNext: { model.move(days: 7) },
+                            onReset: { model.goToday() }
+                        )
+                        if app.mealMode == .daily {
+                            SDWeekStrip(days: weekDates, selected: model.selectedDate) { model.selectedDate = $0 }
+                        }
+                    }
+
                     if model.isStale { SDNotice(kind: .stale) }
                     if model.isTruncated { SDNotice(kind: .truncated) }
 
-                    switch app.mealMode {
-                    case .daily: daily
-                    case .weekly: weekly
+                    switch model.phase {
+                    case .loading:
+                        SDCard { SDLoading() }
+                    case .failed(let message):
+                        SDCard {
+                            SDStateMessage(
+                                systemImage: "exclamationmark.triangle", title: "급식을 불러오지 못했어요",
+                                message: message, retry: { retryCount += 1 }
+                            )
+                        }
+                    case .ready:
+                        switch app.mealMode {
+                        case .daily: daily
+                        case .weekly: weekly
+                        }
                     }
                 }
                 .padding(.horizontal, SDSpace.xl)
@@ -118,63 +155,23 @@ struct MealView: View {
             }
             .background(Color.sdBackground)
             .navigationTitle("급식")
-            .refreshable {
-                await model.load(dates: visibleDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: true)
-            }
-            .task(id: reloadKey) {
-                await model.load(dates: visibleDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: false)
-            }
-            .sensoryFeedback(.selection, trigger: model.selectedDate)
-        }
-    }
-
-    // MARK: 일간
-
-    @ViewBuilder
-    private var daily: some View {
-        SDPeriodBar(
-            title: SDCalendar.string(model.selectedDate, "M월 d일 EEEE"),
-            resetTitle: model.isToday ? nil : "오늘",
-            onPrevious: { model.move(days: -1) },
-            onNext: { model.move(days: 1) },
-            onReset: { model.goToday() }
-        )
-
-        switch model.phase {
-        case .loading:
-            SDCard { SDLoading() }
-        case .failed(let message):
-            SDCard {
-                SDStateMessage(
-                    systemImage: "exclamationmark.triangle", title: "급식을 불러오지 못했어요",
-                    message: message, retry: { retryCount += 1 }
-                )
-            }
-        case .ready:
-            let meals = model.meals(on: model.selectedDate)
-            if let meal = model.meal(on: model.selectedDate) {
-                if meals.count > 1 {
-                    HStack(spacing: SDSpace.s) {
-                        ForEach(meals) { item in
-                            SDChip(title: item.displayTypeName, isSelected: item.id == meal.id) {
-                                model.selectedType = item.typeCode
-                            }
+            .toolbar {
+                if let meal = shareMeal {
+                    ToolbarItem(placement: .primaryAction) {
+                        ShareLink(item: shareText(for: meal)) {
+                            Image(systemName: "square.and.arrow.up")
                         }
+                        .accessibilityLabel("급식 공유하기")
                     }
                 }
-                MealDetail(meal: meal, showsTypeName: meals.count == 1)
-                ShareLink(item: shareText(for: meal)) {
-                    Label("급식 공유하기", systemImage: "square.and.arrow.up")
-                        .font(.sdBodyStrong)
-                        .foregroundStyle(Color.sdPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
-                }
-            } else {
-                SDCard {
-                    SDStateMessage(systemImage: "fork.knife", title: "등록된 급식 정보가 없어요")
-                }
             }
+            .refreshable {
+                await model.load(dates: weekDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: true)
+            }
+            .task(id: reloadKey) {
+                await model.load(dates: weekDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: false)
+            }
+            .sensoryFeedback(.selection, trigger: model.selectedDate)
         }
     }
 
@@ -186,68 +183,82 @@ struct MealView: View {
         return lines.joined(separator: "\n")
     }
 
-    // MARK: 주간
+    // MARK: 일간
 
     @ViewBuilder
-    private var weekly: some View {
-        SDPeriodBar(
-            title: SDCalendar.weekTitle(startingAt: SDCalendar.startOfWeek(model.selectedDate)),
-            resetTitle: model.isThisWeek ? nil : "이번 주",
-            onPrevious: { model.move(days: -7) },
-            onNext: { model.move(days: 7) },
-            onReset: { model.goToday() }
-        )
-
-        switch model.phase {
-        case .loading:
-            SDCard { SDLoading() }
-        case .failed(let message):
+    private var daily: some View {
+        let meals = model.meals(on: model.selectedDate)
+        if let meal = model.meal(on: model.selectedDate) {
+            if meals.count > 1 {
+                HStack(spacing: SDSpace.s) {
+                    ForEach(meals) { item in
+                        SDChip(title: item.displayTypeName, isSelected: item.id == meal.id) {
+                            model.selectedType = item.typeCode
+                        }
+                    }
+                }
+            }
+            MealMenu(meal: meal)
+            MealFacts(meal: meal)
+        } else {
             SDCard {
                 SDStateMessage(
-                    systemImage: "exclamationmark.triangle", title: "급식을 불러오지 못했어요",
-                    message: message, retry: { retryCount += 1 }
+                    systemImage: "fork.knife", title: "등록된 급식 정보가 없어요",
+                    message: SDCalendar.string(model.selectedDate, "M월 d일 EEEE")
                 )
             }
-        case .ready:
-            ForEach(model.weekDays, id: \.self) { day in
+        }
+    }
+
+    // MARK: 주간
+
+    private var weekly: some View {
+        // 급식이 있는 날만 보여준다. 평일은 없어도 "없어요"로 표시한다.
+        let days = weekDates.filter { !SDCalendar.isWeekend($0) || model.meal(on: $0) != nil }
+        return VStack(spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.element) { index, day in
                 Button {
                     model.selectedDate = day
                     app.mealMode = .daily
                 } label: {
-                    WeeklyMealCard(day: day, meal: model.meal(on: day))
+                    WeeklyMealRow(day: day, meal: model.meal(on: day))
                 }
                 .buttonStyle(.plain)
+                if index < days.count - 1 {
+                    Rectangle().fill(Color.sdSeparator).frame(height: 1).padding(.leading, 72)
+                }
             }
         }
+        .padding(.vertical, SDSpace.xs)
+        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
 }
 
-// MARK: - 하루 급식 상세
+// MARK: - 메뉴 (가장 중요한 정보)
 
-private struct MealDetail: View {
+private struct MealMenu: View {
     let meal: Meal
-    let showsTypeName: Bool
     @Environment(AppState.self) private var app
 
     var body: some View {
-        SDCard {
-            VStack(alignment: .leading, spacing: SDSpace.m) {
+        VStack(alignment: .leading, spacing: SDSpace.s) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(showsTypeName ? meal.displayTypeName : "메뉴")
-                        .font(.sdCardTitle)
+                    Text(meal.displayTypeName)
+                        .font(.sdSection)
                         .foregroundStyle(Color.sdText)
                     Spacer()
                     if let calories = meal.calories {
-                        Text(calories)
-                            .font(.sdCaptionStrong)
-                            .monospacedDigit()
-                            .foregroundStyle(Color.sdSubText)
+                        SDTag(text: calories)
                     }
                 }
+                .padding(.bottom, SDSpace.s)
+
                 if meal.dishes.isEmpty {
                     Text("메뉴 정보가 없어요").font(.sdBody).foregroundStyle(Color.sdSubText)
+                        .padding(.vertical, SDSpace.m)
                 } else {
-                    ForEach(meal.dishes) { dish in
+                    ForEach(Array(meal.dishes.enumerated()), id: \.element.id) { index, dish in
                         let mark = app.mark(for: dish.name)
                         Menu {
                             Button {
@@ -262,105 +273,146 @@ private struct MealDetail: View {
                             }
                         } label: {
                             DishRow(dish: dish, mark: mark)
-                                .frame(minHeight: 32)
+                                .frame(minHeight: 46)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        if index < meal.dishes.count - 1 {
+                            Rectangle().fill(Color.sdSeparator).frame(height: 1)
+                        }
                     }
-                    Text("메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
-                        .font(.sdCaption)
-                        .foregroundStyle(Color.sdSubText)
                 }
             }
-        }
+            .padding(.horizontal, SDSpace.l)
+            .padding(.top, SDSpace.l)
+            .padding(.bottom, SDSpace.s)
+            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
 
-        if !meal.allergenCodes.isEmpty {
-            SDCard {
-                VStack(alignment: .leading, spacing: SDSpace.m) {
-                    Text("알레르기 정보").font(.sdCardTitle).foregroundStyle(Color.sdText)
-                    Text(
-                        meal.allergenCodes
-                            .map { "\($0) \(Allergen.name($0))" }
-                            .joined(separator: "  ·  ")
-                    )
-                    .font(.sdBody)
-                    .foregroundStyle(Color.sdText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    Text("메뉴 옆 숫자는 알레르기 유발 식품 번호예요.")
-                        .font(.sdCaption)
-                        .foregroundStyle(Color.sdSubText)
-                }
-            }
-        }
-
-        if !meal.nutrients.isEmpty {
-            FoldingCard(title: "영양 정보", lines: meal.nutrients)
-        }
-        if !meal.origins.isEmpty {
-            FoldingCard(title: "원산지 정보", lines: meal.origins)
+            Text("메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
+                .font(.sdCaption)
+                .foregroundStyle(Color.sdSubText)
+                .padding(.horizontal, SDSpace.xs)
         }
     }
 }
 
-private struct FoldingCard: View {
-    let title: String
-    let lines: [String]
-    @State private var isExpanded = false
+// MARK: - 부가 정보 (알레르기 · 영양 · 원산지)
+
+private struct MealFacts: View {
+    let meal: Meal
+    @State private var showsNutrients = false
+    @State private var showsOrigins = false
 
     var body: some View {
-        SDCard {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                VStack(alignment: .leading, spacing: SDSpace.s) {
-                    ForEach(lines, id: \.self) { line in
-                        Text(line)
-                            .font(.sdCaption)
-                            .foregroundStyle(Color.sdSubText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+        if !meal.allergenCodes.isEmpty {
+            VStack(alignment: .leading, spacing: SDSpace.m) {
+                SDSectionHeader(title: "알레르기 유발 식품", detail: "메뉴 옆 번호")
+                SDFlowLayout(spacing: 6) {
+                    ForEach(meal.allergenCodes, id: \.self) { code in
+                        HStack(spacing: SDSpace.xs) {
+                            Text("\(code)")
+                                .font(.sdMicro)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.sdSubText)
+                            Text(Allergen.name(code))
+                                .font(.sdCaptionStrong)
+                                .foregroundStyle(Color.sdSecondaryText)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 30)
+                        .background(Color.sdSurface, in: Capsule())
                     }
                 }
-                .padding(.top, SDSpace.m)
-            } label: {
-                Text(title).font(.sdCardTitle).foregroundStyle(Color.sdText)
+                .padding(.horizontal, SDSpace.xs)
             }
-            .tint(Color.sdSubText)
+            .padding(.top, SDSpace.m)
         }
+
+        if !meal.nutrients.isEmpty || !meal.origins.isEmpty {
+            VStack(spacing: 0) {
+                if !meal.nutrients.isEmpty {
+                    fold("영양 정보", lines: meal.nutrients, isExpanded: $showsNutrients)
+                }
+                if !meal.nutrients.isEmpty && !meal.origins.isEmpty {
+                    Rectangle().fill(Color.sdSeparator).frame(height: 1)
+                }
+                if !meal.origins.isEmpty {
+                    fold("원산지 정보", lines: meal.origins, isExpanded: $showsOrigins)
+                }
+            }
+            .padding(.horizontal, SDSpace.l)
+            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            .padding(.top, SDSpace.s)
+        }
+    }
+
+    private func fold(_ title: String, lines: [String], isExpanded: Binding<Bool>) -> some View {
+        DisclosureGroup(isExpanded: isExpanded) {
+            VStack(alignment: .leading, spacing: SDSpace.s) {
+                ForEach(lines, id: \.self) { line in
+                    Text(line)
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSecondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.bottom, SDSpace.m)
+        } label: {
+            Text(title)
+                .font(.sdBody)
+                .foregroundStyle(Color.sdText)
+                .frame(minHeight: 52)
+        }
+        .tint(Color.sdSubText)
     }
 }
 
-private struct WeeklyMealCard: View {
+// MARK: - 주간 한 줄
+
+private struct WeeklyMealRow: View {
     let day: Date
     let meal: Meal?
 
     private var isToday: Bool { SDCalendar.isSameDay(day, Date()) }
 
     var body: some View {
-        SDCard {
-            VStack(alignment: .leading, spacing: SDSpace.s) {
-                HStack(alignment: .firstTextBaseline, spacing: SDSpace.s) {
-                    Text(SDCalendar.string(day, "M월 d일 EEEE"))
-                        .font(.sdCardTitle)
-                        .foregroundStyle(isToday ? Color.sdPrimary : Color.sdText)
-                    if isToday {
-                        Text("오늘").font(.sdCaptionStrong).foregroundStyle(Color.sdPrimary)
-                    }
-                    Spacer()
-                    if let calories = meal?.calories {
-                        Text(calories).font(.sdCaption).monospacedDigit().foregroundStyle(Color.sdSubText)
-                    }
-                }
+        HStack(alignment: .top, spacing: SDSpace.l) {
+            VStack(spacing: 2) {
+                Text(SDCalendar.string(day, "E"))
+                    .font(.sdMicro)
+                    .foregroundStyle(isToday ? Color.sdPrimary : Color.sdSubText)
+                Text(SDCalendar.string(day, "d"))
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(isToday ? Color.sdPrimary : Color.sdText)
+            }
+            .frame(width: 40)
+
+            VStack(alignment: .leading, spacing: SDSpace.xs) {
                 if let meal, !meal.dishes.isEmpty {
-                    Text(meal.dishes.map(\.name).joined(separator: "\n"))
-                        .font(.sdBody)
+                    Text(meal.dishes.map(\.name).joined(separator: " · "))
+                        .font(.sdSub)
                         .foregroundStyle(Color.sdText)
-                        .lineSpacing(4)
+                        .lineSpacing(3)
                         .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let calories = meal.calories {
+                        Text(calories)
+                            .font(.sdCaption)
+                            .monospacedDigit()
+                            .foregroundStyle(Color.sdSubText)
+                    }
                 } else {
                     Text("등록된 급식 정보가 없어요")
-                        .font(.sdBody)
+                        .font(.sdSub)
                         .foregroundStyle(Color.sdSubText)
+                        .padding(.top, SDSpace.xs)
                 }
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, SDSpace.l)
+        .padding(.vertical, SDSpace.l)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("이 날 급식 자세히 보기")

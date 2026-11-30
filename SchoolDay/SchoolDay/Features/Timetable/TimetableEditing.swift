@@ -11,7 +11,7 @@ struct PeriodEditTarget: Identifiable, Hashable {
     var id: String { "\(weekday)-\(period)" }
 }
 
-// MARK: - 과목 · 메모 · 색 수정
+// MARK: - 과목 · 메모 · 색 수정 (iOS 기본 시트)
 
 struct PeriodEditSheet: View {
     let target: PeriodEditTarget
@@ -33,10 +33,18 @@ struct PeriodEditSheet: View {
     private var trimmedSubject: String { subject.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isNewPeriod: Bool { target.schoolSubject == nil }
     private var hasSavedEdit: Bool { app.timetableEdit(weekday: target.weekday, period: period) != nil }
+    private var tone: SDTone { SubjectColor.tone(index: colorIndex, subject: trimmedSubject) }
 
     var body: some View {
         NavigationStack {
             Form {
+                // 저장하면 시간표에 어떻게 보일지 미리 보여준다.
+                Section {
+                    preview
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+
                 Section {
                     if isNewPeriod {
                         Stepper("\(period)교시", value: $period, in: 1...10)
@@ -44,11 +52,9 @@ struct PeriodEditSheet: View {
                     TextField("과목 이름", text: $subject)
                     TextField("메모 (준비물, 교실 등)", text: $memo, axis: .vertical)
                         .lineLimit(1...3)
-                } header: {
-                    Text(isNewPeriod ? "\(weekdayName)요일" : "\(weekdayName)요일 \(period)교시")
                 } footer: {
                     if let schoolSubject = target.schoolSubject {
-                        Text("학교 등록 과목: \(schoolSubject)\n수정한 내용은 매주 \(weekdayName)요일에 적용되고 이 기기에만 저장돼요.")
+                        Text("학교 등록 과목은 \(schoolSubject)이에요. 수정한 내용은 매주 \(weekdayName)요일에 적용되고 이 기기에만 저장돼요.")
                     } else {
                         Text("직접 추가한 교시는 매주 \(weekdayName)요일에 표시되고 이 기기에만 저장돼요.")
                     }
@@ -56,7 +62,7 @@ struct PeriodEditSheet: View {
 
                 Section("색") {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: SDSpace.m) {
+                        HStack(spacing: SDSpace.s) {
                             colorButton(index: nil)
                             ForEach(SubjectColor.palette.indices, id: \.self) { index in
                                 colorButton(index: index)
@@ -64,6 +70,7 @@ struct PeriodEditSheet: View {
                         }
                         .padding(.vertical, SDSpace.xs)
                     }
+                    .listRowInsets(EdgeInsets(top: 0, leading: SDSpace.m, bottom: 0, trailing: 0))
                 }
 
                 if hasSavedEdit {
@@ -75,7 +82,7 @@ struct PeriodEditSheet: View {
                     }
                 }
             }
-            .navigationTitle(isNewPeriod && !hasSavedEdit ? "교시 추가" : "시간표 수정")
+            .navigationTitle(isNewPeriod && !hasSavedEdit ? "교시 추가" : "\(weekdayName)요일 \(period)교시")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -93,6 +100,7 @@ struct PeriodEditSheet: View {
                         )
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                     .disabled(trimmedSubject.isEmpty)
                 }
             }
@@ -106,22 +114,55 @@ struct PeriodEditSheet: View {
                 colorIndex = saved?.colorIndex
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var preview: some View {
+        HStack(spacing: SDSpace.m) {
+            Text("\(period)")
+                .font(.sdNumber)
+                .foregroundStyle(tone.ink)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(trimmedSubject.isEmpty ? "과목 이름" : trimmedSubject)
+                    .font(.sdBodyStrong)
+                    .foregroundStyle(trimmedSubject.isEmpty ? Color.sdSubText : Color.sdText)
+                    .lineLimit(1)
+                Text(memo.isEmpty ? app.periodSettings.label(for: period) : memo)
+                    .font(.sdCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.sdSecondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, SDSpace.l)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .background(tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("미리 보기")
     }
 
     private func colorButton(index: Int?) -> some View {
         let isSelected = colorIndex == index
-        let color = SubjectColor.color(index: index, subject: trimmedSubject)
+        let swatch = SubjectColor.tone(index: index, subject: trimmedSubject)
         return Button {
             colorIndex = index
         } label: {
             ZStack {
-                Circle().fill(color).frame(width: 32, height: 32)
-                if index == nil {
-                    Text("자동").font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                }
+                Circle()
+                    .fill(swatch.fill)
+                    .overlay(Circle().strokeBorder(swatch.ink.opacity(isSelected ? 1 : 0.25), lineWidth: isSelected ? 2 : 1))
+                    .frame(width: 36, height: 36)
                 if isSelected {
-                    Circle().strokeBorder(Color.sdText, lineWidth: 2).frame(width: 40, height: 40)
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(swatch.ink)
+                } else if index == nil {
+                    Text("자동")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(swatch.ink)
                 }
             }
             .frame(width: 44, height: 44)
@@ -132,45 +173,53 @@ struct PeriodEditSheet: View {
     }
 }
 
-// MARK: - 시간표 공유 이미지
+// MARK: - 시간표 공유 (미리보기 중심)
 
 struct TimetableShareSheet: View {
     let title: String
     let days: [Date]
     let columns: [[DisplayPeriod]]
-    let settings: PeriodSettings
 
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
 
-    private var card: TimetableShareCard {
-        TimetableShareCard(title: title, days: days, columns: columns)
-    }
-
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: SDSpace.l) {
+            VStack(spacing: 0) {
+                // 실제로 공유되는 이미지를 화면 가운데에 그대로 보여준다.
+                ScrollView {
+                    Group {
+                        if let image {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .clipShape(RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                                .accessibilityLabel("공유할 주간 시간표 이미지")
+                        } else {
+                            SDLoading()
+                        }
+                    }
+                    .padding(SDSpace.xl)
+                }
+
+                VStack(spacing: SDSpace.s) {
                     if let image {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
-                            .accessibilityLabel("주간 시간표 이미지")
                         ShareLink(
                             item: Image(uiImage: image),
                             preview: SharePreview("\(title) 시간표", image: Image(uiImage: image))
                         ) {
-                            Label("이미지 공유하기", systemImage: "square.and.arrow.up")
+                            Label("이미지로 공유하기", systemImage: "square.and.arrow.up")
                         }
                         .buttonStyle(SDPrimaryButtonStyle())
-                    } else {
-                        SDLoading()
                     }
+                    Text("위에 보이는 그대로 이미지가 공유돼요.")
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSubText)
                 }
-                .padding(SDSpace.xl)
+                .padding(.horizontal, SDSpace.xl)
+                .padding(.vertical, SDSpace.m)
             }
-            .background(Color.sdBackground)
+            .background(Color.sdFill)
             .navigationTitle("시간표 공유")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -179,7 +228,7 @@ struct TimetableShareSheet: View {
                 }
             }
             .task {
-                let renderer = ImageRenderer(content: card)
+                let renderer = ImageRenderer(content: TimetableShareCard(title: title, days: days, columns: columns))
                 renderer.scale = 3
                 image = renderer.uiImage
             }
@@ -193,38 +242,38 @@ private struct TimetableShareCard: View {
     let days: [Date]
     let columns: [[DisplayPeriod]]
 
-    private let ink = Color(red: 0.125, green: 0.141, blue: 0.173)
-    private let sub = Color(red: 0.545, green: 0.573, blue: 0.620)
-    private let cellHeight: CGFloat = 44
+    private let ink = Color(hex: 0x20242C)
+    private let sub = Color(hex: 0x8B929E)
+    private let cellHeight: CGFloat = 46
 
     private var maxPeriod: Int {
         max(columns.flatMap { $0.map(\.period) }.max() ?? 0, 1)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(ink)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 18, weight: .bold)).foregroundStyle(ink)
                 if let first = days.first {
                     Text(SDCalendar.weekTitle(startingAt: first)).font(.system(size: 12)).foregroundStyle(sub)
                 }
             }
-            HStack(alignment: .top, spacing: 4) {
-                VStack(spacing: 4) {
-                    Color.clear.frame(width: 18, height: 20)
+            HStack(alignment: .top, spacing: 5) {
+                VStack(spacing: 5) {
+                    Color.clear.frame(width: 16, height: 18)
                     ForEach(1...maxPeriod, id: \.self) { period in
                         Text("\(period)")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(sub)
-                            .frame(width: 18, height: cellHeight)
+                            .frame(width: 16, height: cellHeight)
                     }
                 }
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
-                    VStack(spacing: 4) {
+                    VStack(spacing: 5) {
                         Text(SDCalendar.string(day, "E"))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(sub)
-                            .frame(height: 20)
+                            .frame(height: 18)
                         ForEach(1...maxPeriod, id: \.self) { period in
                             cell(columns.indices.contains(index) ? columns[index].first { $0.period == period } : nil)
                         }
@@ -233,33 +282,30 @@ private struct TimetableShareCard: View {
                 }
             }
             Text("스쿨데이")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color(red: 0.224, green: 0.522, blue: 0.969))
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(Color(hex: 0x3985F7))
         }
-        .padding(18)
+        .padding(20)
         .frame(width: 360)
         .background(Color.white)
-        .environment(\.colorScheme, .light)
     }
 
     @ViewBuilder
     private func cell(_ item: DisplayPeriod?) -> some View {
         if let item {
+            let tone = SubjectColor.tone(index: item.colorIndex, subject: item.subject)
             Text(item.subject)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-                .padding(.horizontal, 2)
+                .padding(.horizontal, 3)
                 .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
-                .background(
-                    SubjectColor.color(index: item.colorIndex, subject: item.subject).opacity(0.16),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                )
+                .background(tone.fixedFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         } else {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color(red: 0.945, green: 0.953, blue: 0.965))
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color(hex: 0xF4F5F7))
                 .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
         }
     }

@@ -78,12 +78,14 @@ struct ScheduleView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: SDSpace.l) {
-                if model.isStale { SDNotice(kind: .stale) }
-                if model.isTruncated { SDNotice(kind: .truncated) }
-                calendarCard
-                selectedDayCard
-                monthListCard
+            VStack(alignment: .leading, spacing: SDSpace.xxl) {
+                VStack(alignment: .leading, spacing: SDSpace.l) {
+                    if model.isStale { SDNotice(kind: .stale) }
+                    if model.isTruncated { SDNotice(kind: .truncated) }
+                    calendar
+                }
+                selectedDaySection
+                monthSection
             }
             .padding(.horizontal, SDSpace.xl)
             .padding(.bottom, SDSpace.xxl)
@@ -118,34 +120,41 @@ struct ScheduleView: View {
 
     // MARK: 월간 달력
 
-    private var calendarCard: some View {
-        SDCard(padding: SDSpace.l) {
-            VStack(spacing: SDSpace.m) {
-                SDPeriodBar(
-                    title: SDCalendar.string(model.month, "yyyy년 M월"),
-                    resetTitle: model.isCurrentMonth ? nil : "오늘",
-                    onPrevious: { model.moveMonth(by: -1) },
-                    onNext: { model.moveMonth(by: 1) },
-                    onReset: { model.goToday() }
-                )
+    private var calendar: some View {
+        VStack(spacing: SDSpace.m) {
+            SDPeriodBar(
+                title: SDCalendar.string(model.month, "yyyy년 M월"),
+                resetTitle: model.isCurrentMonth ? nil : "오늘",
+                onPrevious: { model.moveMonth(by: -1) },
+                onNext: { model.moveMonth(by: 1) },
+                onReset: { model.goToday() }
+            )
 
-                LazyVGrid(columns: columns, spacing: SDSpace.xs) {
+            VStack(spacing: SDSpace.xs) {
+                LazyVGrid(columns: columns, spacing: 0) {
                     ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { index, symbol in
                         Text(symbol)
-                            .font(.sdCaptionStrong)
-                            .foregroundStyle(index == 0 ? Color.sdDanger : Color.sdSubText)
-                            .frame(maxWidth: .infinity, minHeight: 24)
+                            .font(.sdMicro)
+                            .foregroundStyle(index == 0 ? Color.sdDanger.opacity(0.8) : Color.sdSubText)
+                            .frame(maxWidth: .infinity, minHeight: 28)
                             .accessibilityHidden(true)
                     }
+                }
+                LazyVGrid(columns: columns, spacing: 2) {
                     ForEach(Array(model.cells.enumerated()), id: \.offset) { _, date in
                         if let date {
                             dayCell(date)
                         } else {
-                            Color.clear.frame(height: 48)
+                            Color.clear.frame(height: 50)
                         }
                     }
                 }
             }
+            .padding(.horizontal, SDSpace.s)
+            .padding(.vertical, SDSpace.m)
+            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+
+            legend
         }
     }
 
@@ -154,28 +163,28 @@ struct ScheduleView: View {
         let isSelected = SDCalendar.isSameDay(date, model.selectedDate)
         let isToday = SDCalendar.isSameDay(date, Date())
         let isRedDay = SDCalendar.weekdayIndex(date) == 7 || events.contains { $0.kind == .holiday }
-        let kinds = Array(Set(events.map(\.kind))).sorted { $0.rawValue < $1.rawValue }.prefix(3)
+        let kinds = Array(Array(Set(events.map(\.kind))).sorted { $0.rawValue < $1.rawValue }.prefix(3))
+        let textColor: Color = isSelected ? .white : (isToday ? .sdPrimary : (isRedDay ? .sdDanger : .sdText))
 
         return Button {
             model.selectedDate = date
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 Text(SDCalendar.string(date, "d"))
-                    .font(.callout.weight(isSelected || isToday ? .bold : .regular))
+                    .font(.system(.callout, design: .rounded, weight: isSelected || isToday ? .bold : .medium))
                     .monospacedDigit()
-                    .foregroundStyle(
-                        isSelected ? Color.white : (isToday ? Color.sdPrimary : (isRedDay ? Color.sdDanger : Color.sdText))
-                    )
+                    .foregroundStyle(textColor)
                     .frame(width: 34, height: 34)
-                    .background(isSelected ? Color.sdPrimary : Color.clear, in: Circle())
-                HStack(spacing: 3) {
-                    ForEach(Array(kinds), id: \.self) { kind in
-                        Circle().fill(kind.color).frame(width: 5, height: 5)
+                    .background(isSelected ? Color.sdHero : (isToday ? Color.sdPrimarySoft : Color.clear), in: Circle())
+                // 일정이 있는 날: 유형별 색 막대
+                HStack(spacing: 2) {
+                    ForEach(kinds, id: \.self) { kind in
+                        Capsule().fill(kind.color).frame(width: kinds.count == 1 ? 14 : 7, height: 4)
                     }
                 }
-                .frame(height: 5)
+                .frame(height: 4)
             }
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: .infinity, minHeight: 50)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -185,75 +194,115 @@ struct ScheduleView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    /// 이번 달에 실제로 있는 일정 유형만 범례로 보여준다.
+    @ViewBuilder
+    private var legend: some View {
+        let kinds = Array(Set(model.monthEvents(grade: profile.grade, custom: app.customEvents).map(\.kind)))
+            .sorted { $0.rawValue < $1.rawValue }
+        if !kinds.isEmpty {
+            SDFlowLayout(spacing: SDSpace.m) {
+                ForEach(kinds, id: \.self) { kind in
+                    HStack(spacing: SDSpace.xs) {
+                        Capsule().fill(kind.color).frame(width: 10, height: 4)
+                        Text(kind.title).font(.sdCaption).foregroundStyle(Color.sdSubText)
+                    }
+                }
+            }
+            .padding(.horizontal, SDSpace.xs)
+            .accessibilityHidden(true)
+        }
+    }
+
     // MARK: 선택한 날짜
 
-    private var selectedDayCard: some View {
-        SDCard {
-            VStack(alignment: .leading, spacing: SDSpace.m) {
-                Text(SDCalendar.string(model.selectedDate, "M월 d일 EEEE"))
-                    .font(.sdCardTitle)
-                    .foregroundStyle(Color.sdText)
-                switch model.state {
-                case .loading:
-                    SDLoading()
-                case .failed(let message):
+    private var selectedDaySection: some View {
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            SDSectionHeader(title: SDCalendar.string(model.selectedDate, "M월 d일 EEEE"))
+
+            switch model.state {
+            case .loading:
+                SDCard { SDLoading() }
+            case .failed(let message):
+                SDCard {
                     SDStateMessage(
                         systemImage: "exclamationmark.triangle", title: "일정을 불러오지 못했어요",
                         message: message, retry: { retryCount += 1 }
                     )
-                case .loaded:
-                    let events = model.events(on: model.selectedDate, grade: profile.grade, custom: app.customEvents)
+                }
+            case .loaded:
+                let events = model.events(on: model.selectedDate, grade: profile.grade, custom: app.customEvents)
+                VStack(spacing: 0) {
                     if events.isEmpty {
                         Text("등록된 일정이 없어요")
-                            .font(.sdBody)
+                            .font(.sdSub)
                             .foregroundStyle(Color.sdSubText)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                     } else {
                         ForEach(events) { event in
-                            HStack(spacing: SDSpace.m) {
-                                Circle().fill(event.kind.color).frame(width: 8, height: 8)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(event.name).font(.sdBodyStrong).foregroundStyle(Color.sdText)
-                                    Text(event.detail.isEmpty ? event.kind.title : "\(event.kind.title) · \(event.detail)")
-                                        .font(.sdCaption)
-                                        .foregroundStyle(Color.sdSubText)
-                                }
-                                .accessibilityElement(children: .combine)
-                                Spacer(minLength: SDSpace.s)
-                                if event.isCustom {
-                                    Button(role: .destructive) {
-                                        app.deleteCustomEvent(event)
-                                    } label: {
-                                        Image(systemName: "trash")
-                                            .foregroundStyle(Color.sdSubText)
-                                            .frame(width: 44, height: 44)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("\(event.name) 삭제")
-                                }
-                            }
+                            dayEventRow(event)
+                            Rectangle().fill(Color.sdSeparator).frame(height: 1)
                         }
                     }
+                    Button {
+                        isAddingEvent = true
+                    } label: {
+                        Label("이 날짜에 일정 추가", systemImage: "plus")
+                            .font(.sdSubStrong)
+                            .foregroundStyle(Color.sdPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, SDSpace.l)
+                .padding(.vertical, SDSpace.xs)
+                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
             }
         }
+    }
+
+    private func dayEventRow(_ event: SchoolEvent) -> some View {
+        HStack(spacing: SDSpace.m) {
+            Capsule().fill(event.kind.color).frame(width: 4, height: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.name).font(.sdBodyStrong).foregroundStyle(Color.sdText)
+                Text(event.detail.isEmpty ? event.kind.title : "\(event.kind.title) · \(event.detail)")
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: SDSpace.s)
+            if event.isCustom {
+                Button(role: .destructive) {
+                    app.deleteCustomEvent(event)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.sdSubText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(event.name) 삭제")
+            }
+        }
+        .frame(minHeight: 60)
     }
 
     // MARK: 이번 달 전체
 
     @ViewBuilder
-    private var monthListCard: some View {
-        let events = model.monthEvents(grade: profile.grade, custom: app.customEvents)
-        if !events.isEmpty {
-            SDCard {
-                VStack(alignment: .leading, spacing: SDSpace.m) {
-                    Text(SDCalendar.string(model.month, "M월 일정"))
-                        .font(.sdCardTitle)
-                        .foregroundStyle(Color.sdText)
-                    ForEach(events) { event in
-                        EventRow(event: event, today: Date())
+    private var monthSection: some View {
+        let groups = EventGroup.make(from: model.monthEvents(grade: profile.grade, custom: app.customEvents))
+        if !groups.isEmpty {
+            VStack(alignment: .leading, spacing: SDSpace.l) {
+                SDSectionHeader(title: SDCalendar.string(model.month, "M월 일정"), detail: "\(groups.count)개")
+                VStack(spacing: SDSpace.l) {
+                    ForEach(groups) { group in
+                        EventGroupRow(group: group)
                     }
                 }
+                .padding(.horizontal, SDSpace.xs)
             }
         }
     }
@@ -278,14 +327,14 @@ struct AddEventSheet: View {
             Form {
                 Section {
                     TextField("일정 이름", text: $title)
+                        .font(.sdBodyStrong)
                         .focused($isTitleFocused)
+                        .submitLabel(.done)
                     DatePicker("날짜", selection: $date, displayedComponents: .date)
                         .environment(\.timeZone, SDCalendar.timeZone)
                         .environment(\.locale, SDCalendar.locale)
-                }
-                Section {
                     TextField("메모 (선택)", text: $note, axis: .vertical)
-                        .lineLimit(1...4)
+                        .lineLimit(1...3)
                 } footer: {
                     Text("직접 등록한 일정은 이 기기에만 저장돼요.")
                 }
@@ -304,13 +353,17 @@ struct AddEventSheet: View {
                         )
                         dismiss()
                     }
+                    .fontWeight(.semibold)
                     .disabled(trimmedTitle.isEmpty)
                 }
             }
             .onAppear {
                 date = initialDate
-                isTitleFocused = true
+                // 스크린샷에서는 키보드 안내가 화면을 가리지 않게 포커스를 주지 않는다.
+                isTitleFocused = DebugScreenshot.screen == nil
             }
         }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

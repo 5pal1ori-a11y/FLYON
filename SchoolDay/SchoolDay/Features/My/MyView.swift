@@ -11,63 +11,96 @@ struct MyView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    profileRow
-                    Button("학생 정보 수정") { isEditingStudent = true }
-                    Button("학교 변경") { isChangingSchool = true }
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: SDSpace.xxl) {
+                    profileSection
 
-                Section("알림") {
-                    NavigationLink {
-                        NotificationSettingsView()
-                    } label: {
-                        LabeledContent("알림 설정", value: app.notificationSettings.isAnyEnabled ? "켜짐" : "꺼짐")
-                    }
-                }
-
-                Section("화면") {
-                    Picker("화면 모드", selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    }
-                    NavigationLink("수업 시간 설정") { PeriodSettingsView() }
-                }
-
-                Section {
-                    Button {
-                        Task {
-                            isRefreshing = true
-                            await app.refreshAllData()
-                            isRefreshing = false
-                            didRefresh = true
+                    group("설정") {
+                        NavigationLink {
+                            NotificationSettingsView()
+                        } label: {
+                            SDMenuRow(
+                                systemImage: "bell", title: "알림",
+                                value: app.notificationSettings.isAnyEnabled ? "켜짐" : "꺼짐"
+                            )
                         }
-                    } label: {
-                        HStack {
-                            Text("데이터 새로고침")
-                            Spacer()
-                            if isRefreshing {
-                                ProgressView()
-                            } else if didRefresh {
-                                Text("완료").foregroundStyle(Color.sdSubText)
+                        SDMenuDivider()
+                        NavigationLink {
+                            PeriodSettingsView()
+                        } label: {
+                            SDMenuRow(
+                                systemImage: "clock", title: "수업 시간",
+                                value: "\(app.periodSettings.lessonMinutes)분 수업"
+                            )
+                        }
+                        SDMenuDivider()
+                        Menu {
+                            Picker("화면 모드", selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) {
+                                ForEach(Appearance.allCases) { Text($0.title).tag($0) }
                             }
+                        } label: {
+                            SDMenuRow(systemImage: "circle.lefthalf.filled", title: "화면 모드", value: app.appearance.title)
                         }
                     }
-                    .disabled(isRefreshing)
-                } header: {
-                    Text("데이터")
-                } footer: {
-                    Text("저장해 둔 급식 · 시간표 · 학사일정을 지우고 새로 불러와요.\n출처: \(AppInfo.dataSource)")
-                }
 
-                Section("정보") {
-                    NavigationLink("학교 정보") { SchoolInfoView(school: profile.school) }
-                    NavigationLink("개인정보 처리방침") { LegalDocumentView(document: .privacy) }
-                    NavigationLink("서비스 이용약관") { LegalDocumentView(document: .terms) }
-                    LabeledContent("앱 버전", value: AppInfo.version)
+                    VStack(alignment: .leading, spacing: SDSpace.s) {
+                        group("데이터") {
+                            Button {
+                                Task {
+                                    isRefreshing = true
+                                    didRefresh = false
+                                    await app.refreshAllData()
+                                    isRefreshing = false
+                                    didRefresh = true
+                                }
+                            } label: {
+                                HStack(spacing: 0) {
+                                    SDMenuRow(
+                                        systemImage: "arrow.clockwise", title: "데이터 새로고침",
+                                        value: didRefresh ? "완료" : nil, showsChevron: false
+                                    )
+                                    if isRefreshing { ProgressView().padding(.leading, SDSpace.s) }
+                                }
+                            }
+                            .disabled(isRefreshing)
+                        }
+                        Text("저장해 둔 급식 · 시간표 · 학사일정을 지우고 새로 불러와요.")
+                            .font(.sdCaption)
+                            .foregroundStyle(Color.sdSubText)
+                            .padding(.horizontal, SDSpace.xs)
+                    }
+
+                    group("정보") {
+                        NavigationLink {
+                            SchoolInfoView(school: profile.school)
+                        } label: {
+                            SDMenuRow(systemImage: "building.columns", title: "학교 정보")
+                        }
+                        SDMenuDivider()
+                        NavigationLink {
+                            LegalDocumentView(document: .privacy)
+                        } label: {
+                            SDMenuRow(systemImage: "hand.raised", title: "개인정보 처리방침")
+                        }
+                        SDMenuDivider()
+                        NavigationLink {
+                            LegalDocumentView(document: .terms)
+                        } label: {
+                            SDMenuRow(systemImage: "doc.text", title: "서비스 이용약관")
+                        }
+                        SDMenuDivider()
+                        SDMenuRow(systemImage: "info.circle", title: "앱 버전", value: AppInfo.version, showsChevron: false)
+                    }
+
+                    Text("급식 · 시간표 · 학사일정 출처: \(AppInfo.dataSource)")
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSubText)
+                        .padding(.horizontal, SDSpace.xs)
                 }
+                .padding(.horizontal, SDSpace.xl)
+                .padding(.bottom, SDSpace.xxl)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
+            .buttonStyle(.plain)
             .background(Color.sdBackground)
             .navigationTitle("MY")
             .sensoryFeedback(.success, trigger: didRefresh) { _, new in new }
@@ -93,25 +126,52 @@ struct MyView: View {
         }
     }
 
-    private var profileRow: some View {
-        HStack(spacing: SDSpace.l) {
-            Image(systemName: "person.fill")
-                .font(.title3)
-                .foregroundStyle(Color.sdPrimary)
-                .frame(width: 52, height: 52)
-                .background(Color.sdPrimarySoft, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: SDSpace.xs) {
-                Text(profile.school.name)
-                    .font(.sdCardTitle)
-                    .foregroundStyle(Color.sdText)
-                Text(profile.classLabel + (profile.number.map { " \($0)번" } ?? ""))
-                    .font(.sdCaption)
-                    .foregroundStyle(Color.sdSubText)
+    // MARK: 프로필
+
+    private var profileSection: some View {
+        VStack(spacing: SDSpace.l) {
+            HStack(spacing: SDSpace.l) {
+                // 학년-반을 프로필 표식으로 쓴다. (사진·이름을 받지 않는다)
+                Text("\(profile.grade)-\(profile.classNumber)")
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .foregroundStyle(Color.sdPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(.horizontal, SDSpace.xs)
+                    .frame(width: 60, height: 60)
+                    .background(Color.sdPrimarySoft, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: SDSpace.xs) {
+                    Text(profile.school.name)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(Color.sdText)
+                        .lineLimit(2)
+                    Text(profile.classLabel + (profile.number.map { " \($0)번" } ?? ""))
+                        .font(.sdSub)
+                        .foregroundStyle(Color.sdSubText)
+                }
+                Spacer(minLength: 0)
             }
+            .accessibilityElement(children: .combine)
+
+            HStack(spacing: SDSpace.s) {
+                Button("학생 정보 수정") { isEditingStudent = true }
+                Button("학교 변경") { isChangingSchool = true }
+            }
+            .buttonStyle(SDSecondaryButtonStyle())
         }
-        .padding(.vertical, SDSpace.xs)
-        .accessibilityElement(children: .combine)
+        .padding(SDSpace.l)
+        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+    }
+
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: SDSpace.s) {
+            Text(title)
+                .font(.sdCaptionStrong)
+                .foregroundStyle(Color.sdSubText)
+                .padding(.horizontal, SDSpace.xs)
+            SDMenuGroup { content() }
+        }
     }
 }
 
