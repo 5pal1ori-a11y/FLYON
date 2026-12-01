@@ -71,8 +71,8 @@ struct TimetableView: View {
     @State private var editTarget: PeriodEditTarget?
     @State private var isSharing = false
     @State private var isConfirmingReset = false
-    /// false: 하루 목록, true: 일주일 표
-    @State private var showsWeek = false
+    /// false: 하루 목록, true: 일주일 표. 마지막으로 고른 보기를 기억한다. (MY > 시간표 설정과 같은 값)
+    @AppStorage("timetable.showsWeek") private var showsWeek = false
 
     private var reloadKey: String {
         "\(profile.cacheKey)|\(app.refreshToken)|\(SDCalendar.ymd(model.weekStart))|\(retryCount)"
@@ -146,7 +146,8 @@ struct TimetableView: View {
                 }
             }
             .onAppear {
-                if DebugScreenshot.screen == "timetable-week" { showsWeek = true }
+                // 스크린샷 · UI 테스트(디버그 전용)에서는 기억해 둔 보기와 상관없이 정해진 보기로 시작한다.
+                if let screen = DebugScreenshot.screen { showsWeek = screen == "timetable-week" }
             }
             .task {
                 // 스크린샷 모드(디버그 전용): 데이터를 받은 뒤 수정·공유 화면을 연다.
@@ -429,7 +430,7 @@ private struct PeriodBlockRow: View {
     private var isDone: Bool { status == .done }
 
     var body: some View {
-        let range = settings.range(for: item.period)
+        let range = settings.range(for: item)
         let tone = SubjectColor.tone(index: item.colorIndex, subject: item.subject)
 
         HStack(alignment: .center, spacing: SDSpace.m) {
@@ -499,7 +500,7 @@ private struct PeriodBlockRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.period)교시 \(item.subject), \(settings.label(for: item.period))")
+        .accessibilityLabel("\(item.period)교시 \(item.subject), \(settings.label(for: item))")
         .accessibilityValue(isCurrent ? "수업 중" : "")
     }
 }
@@ -514,13 +515,13 @@ private struct NowBar: View {
         case .inClass(let current, let minutesLeft, _, let next):
             bar(
                 title: "지금 \(current.period)교시 · \(current.subject)",
-                detail: next.map { "다음 \($0.period)교시 \($0.subject) \(PeriodSettings.clock(settings.range(for: $0.period).start))" } ?? "오늘 마지막 수업",
+                detail: next.map { "다음 \($0.period)교시 \($0.subject) \(PeriodSettings.clock(settings.range(for: $0).start))" } ?? "오늘 마지막 수업",
                 number: ClassMoment.durationText(minutesLeft), unit: "남음"
             )
         case .upcoming(let next, let minutesUntil, let isFirst):
             bar(
                 title: (isFirst ? "첫 수업 " : "다음 ") + "\(next.period)교시 · \(next.subject)",
-                detail: "\(PeriodSettings.clock(settings.range(for: next.period).start))에 시작해요",
+                detail: "\(PeriodSettings.clock(settings.range(for: next).start))에 시작해요",
                 number: ClassMoment.durationText(minutesUntil), unit: "뒤"
             )
         case .finished:

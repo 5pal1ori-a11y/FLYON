@@ -183,6 +183,17 @@ struct PeriodSettings: Codable, Hashable {
         return (cursor, cursor + lessonMinutes)
     }
 
+    /// 직접 정한 시간이 있으면 그 시간, 없으면 설정에서 계산한 시간
+    func range(for item: DisplayPeriod) -> (start: Int, end: Int) {
+        if let start = item.customStart, let end = item.customEnd, end > start { return (start, end) }
+        return range(for: item)
+    }
+
+    func label(for item: DisplayPeriod) -> String {
+        let r = range(for: item)
+        return "\(Self.clock(r.start)) – \(Self.clock(r.end))"
+    }
+
     func label(for period: Int) -> String {
         let r = range(for: period)
         return "\(Self.clock(r.start)) – \(Self.clock(r.end))"
@@ -266,9 +277,15 @@ enum AppTab: Hashable {
 }
 
 enum MealMode: String, CaseIterable, Identifiable {
-    case daily, weekly
+    case daily, weekly, monthly
     var id: String { rawValue }
-    var title: String { self == .daily ? "일간" : "주간" }
+    var title: String {
+        switch self {
+        case .daily: return "일간"
+        case .weekly: return "주간"
+        case .monthly: return "월간"
+        }
+    }
 }
 
 /// 화면 공통 로딩 상태
@@ -292,6 +309,9 @@ struct TimetableEdit: Codable, Hashable {
     var colorIndex: Int?
     /// 교실 (예전에 저장한 값에는 없으므로 선택 값)
     var room: String?
+    /// 이 교시만 수업 시간을 따로 정한 경우 (자정부터 분). 둘 다 있어야 쓴다.
+    var startMinutes: Int?
+    var endMinutes: Int?
 }
 
 /// 화면에 그리는 한 교시. 학교 정보와 직접 수정한 내용을 합친 결과.
@@ -303,6 +323,8 @@ struct DisplayPeriod: Identifiable, Hashable {
     let isEdited: Bool
     let colorIndex: Int?
     var room: String = ""
+    var customStart: Int? = nil
+    var customEnd: Int? = nil
     var id: Int { period }
 }
 

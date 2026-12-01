@@ -21,6 +21,21 @@ final class AppState {
     var mealMode: MealMode = .daily
     /// 홈 탭 안에서 열려 있는 화면 (학사 일정, 학교 정보, 알림 설정)
     var homePath: [HomeRoute] = []
+    /// 다른 탭에서 커뮤니티의 특정 게시판을 열어 달라고 할 때 (예: 홈의 "급식 이야기")
+    var pendingCommunityChannel: String?
+
+    /// 홈에서 사용자가 접어 둔 섹션
+    private(set) var collapsedHomeSections: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "home.collapsed.v1") ?? [])
+
+    func toggleHomeSection(_ id: String) {
+        if collapsedHomeSections.contains(id) { collapsedHomeSections.remove(id) } else { collapsedHomeSections.insert(id) }
+        UserDefaults.standard.set(collapsedHomeSections.sorted(), forKey: "home.collapsed.v1")
+    }
+
+    func openCommunity(channel: String?) {
+        pendingCommunityChannel = channel
+        selectedTab = .community
+    }
     /// 값이 바뀌면 각 화면이 데이터를 다시 불러온다.
     private(set) var refreshToken = 0
 
@@ -60,10 +75,11 @@ final class AppState {
         // UI 테스트가 서로 영향을 주지 않도록 직접 입력한 데이터를 비우고 시작한다. (-debugResetUserData 1)
         if UserDefaults.standard.bool(forKey: "debugResetUserData") {
             timetableEdits = [:]
+            collapsedHomeSections = []
             customEvents = []
             favoriteDishes = []
             dislikedDishes = []
-            for key in [Key.timetableEdits, Key.customEvents, Key.favoriteDishes, Key.dislikedDishes] {
+            for key in [Key.timetableEdits, Key.customEvents, Key.favoriteDishes, Key.dislikedDishes, "timetable.showsWeek", "home.collapsed.v1"] {
                 defaults.removeObject(forKey: key)
             }
         }
@@ -76,12 +92,12 @@ final class AppState {
         periodSettings = .default(for: .high)
         switch screen {
         case "timetable", "timetable-edit", "timetable-share", "timetable-week": selectedTab = .timetable
-        case "meal": selectedTab = .meal
+        case "meal", "meal-monthly": selectedTab = .meal
         case "meal-weekly":
             selectedTab = .meal
             mealMode = .weekly
         case "my": selectedTab = .my
-        case "community", "community-feed": selectedTab = .community
+        case "community", "community-feed", "community-channels", "community-popular": selectedTab = .community
         case "schedule", "schedule-add": homePath = [.schedule]
         case "notifications": homePath = [.notifications]
         case "school-info": homePath = [.schoolInfo]
@@ -193,8 +209,9 @@ final class AppState {
             guard !subject.isEmpty else { continue }
             result[parts[1]] = DisplayPeriod(
                 period: parts[1], subject: subject, memo: edit.memo,
-                isEdited: original == nil || subject != original?.subject, colorIndex: edit.colorIndex,
-                room: edit.room ?? ""
+                isEdited: original == nil || subject != original?.subject || edit.startMinutes != nil,
+                colorIndex: edit.colorIndex, room: edit.room ?? "",
+                customStart: edit.startMinutes, customEnd: edit.endMinutes
             )
         }
         return result.values.sorted { $0.period < $1.period }

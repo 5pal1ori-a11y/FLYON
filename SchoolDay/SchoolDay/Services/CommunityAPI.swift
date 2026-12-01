@@ -153,6 +153,8 @@ struct CommentResponse: Decodable { let comment: CommunityComment }
 struct LikeResponse: Decodable { let liked: Bool; let like_count: Int }
 struct BlocksResponse: Decodable { struct Item: Decodable, Hashable { let nickname: String }; let blocks: [Item] }
 struct OKResponse: Decodable { let ok: Bool }
+struct MyComment: Decodable, Identifiable, Hashable { let id: String; let body: String; let created_at: String; let post: CommunityPost }
+struct MyCommentsResponse: Decodable { let comments: [MyComment] }
 
 // MARK: - 세션 보관 (키체인)
 

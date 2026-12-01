@@ -15,6 +15,20 @@ final class CommunityStore {
         static let schoolID = "community.schoolID.v1"
     }
 
+    /// 구독한 게시판 (이 기기에만 저장)
+    private(set) var subscribedChannels: [String] = UserDefaults.standard.stringArray(forKey: "community.subscribed.v1") ?? []
+
+    func isSubscribed(_ channel: String) -> Bool { subscribedChannels.contains(channel) }
+
+    func toggleSubscription(_ channel: String) {
+        if let index = subscribedChannels.firstIndex(of: channel) {
+            subscribedChannels.remove(at: index)
+        } else {
+            subscribedChannels.append(channel)
+        }
+        defaults.set(subscribedChannels, forKey: "community.subscribed.v1")
+    }
+
     init() {
         session = CommunityKeychain.read()
         nickname = defaults.string(forKey: Key.nickname)

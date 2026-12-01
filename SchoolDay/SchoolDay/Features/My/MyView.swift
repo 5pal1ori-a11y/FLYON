@@ -16,7 +16,7 @@ struct MyView: View {
                 VStack(alignment: .leading, spacing: 24) {
                     profileSection
 
-                    group("설정") {
+                    group("학교생활") {
                         NavigationLink {
                             NotificationSettingsView()
                         } label: {
@@ -36,6 +36,18 @@ struct MyView: View {
                         }
                         SDMenuDivider()
                         NavigationLink {
+                            TimetableSettingsView()
+                        } label: {
+                            SDMenuRow(systemImage: "calendar.day.timeline.left", title: "시간표 설정")
+                        }
+                        SDMenuDivider()
+                        NavigationLink {
+                            SchoolInfoView(school: profile.school)
+                        } label: {
+                            SDMenuRow(systemImage: "building.columns", title: "학교 정보")
+                        }
+                        SDMenuDivider()
+                        NavigationLink {
                             CommunitySettingsView()
                         } label: {
                             SDMenuRow(
@@ -43,18 +55,18 @@ struct MyView: View {
                                 value: community.isJoined ? (community.nickname ?? "") : "시작 전"
                             )
                         }
-                        SDMenuDivider()
-                        Menu {
-                            Picker("화면 모드", selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) {
-                                ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                            }
-                        } label: {
-                            SDMenuRow(systemImage: "circle.lefthalf.filled", title: "화면 모드", value: app.appearance.title)
-                        }
                     }
 
                     VStack(alignment: .leading, spacing: SDSpace.s) {
-                        group("데이터") {
+                        group("앱 설정") {
+                            Menu {
+                                Picker("화면 모드", selection: Binding(get: { app.appearance }, set: { app.setAppearance($0) })) {
+                                    ForEach(Appearance.allCases) { Text($0.title).tag($0) }
+                                }
+                            } label: {
+                                SDMenuRow(systemImage: "circle.lefthalf.filled", title: "화면 모드", value: app.appearance.title)
+                            }
+                            SDMenuDivider()
                             Button {
                                 Task {
                                     isRefreshing = true
@@ -73,33 +85,25 @@ struct MyView: View {
                                 }
                             }
                             .disabled(isRefreshing)
+                            SDMenuDivider()
+                            NavigationLink {
+                                LegalDocumentView(document: .terms)
+                            } label: {
+                                SDMenuRow(systemImage: "doc.text", title: "서비스 이용약관")
+                            }
+                            SDMenuDivider()
+                            NavigationLink {
+                                LegalDocumentView(document: .privacy)
+                            } label: {
+                                SDMenuRow(systemImage: "hand.raised", title: "개인정보 처리방침")
+                            }
+                            SDMenuDivider()
+                            SDMenuRow(systemImage: "info.circle", title: "앱 버전", value: AppInfo.version, showsChevron: false)
                         }
-                        Text("저장해 둔 급식 · 시간표 · 학사일정을 지우고 새로 불러와요.")
+                        Text("데이터 새로고침은 저장해 둔 급식 · 시간표 · 학사일정을 지우고 새로 불러와요.")
                             .font(.sdCaption)
                             .foregroundStyle(Color.sdSubText)
                             .padding(.horizontal, SDSpace.xs)
-                    }
-
-                    group("정보") {
-                        NavigationLink {
-                            SchoolInfoView(school: profile.school)
-                        } label: {
-                            SDMenuRow(systemImage: "building.columns", title: "학교 정보")
-                        }
-                        SDMenuDivider()
-                        NavigationLink {
-                            LegalDocumentView(document: .privacy)
-                        } label: {
-                            SDMenuRow(systemImage: "hand.raised", title: "개인정보 처리방침")
-                        }
-                        SDMenuDivider()
-                        NavigationLink {
-                            LegalDocumentView(document: .terms)
-                        } label: {
-                            SDMenuRow(systemImage: "doc.text", title: "서비스 이용약관")
-                        }
-                        SDMenuDivider()
-                        SDMenuRow(systemImage: "info.circle", title: "앱 버전", value: AppInfo.version, showsChevron: false)
                     }
 
                     Text("급식 · 시간표 · 학사일정 출처: \(AppInfo.dataSource)")
@@ -302,5 +306,47 @@ struct SchoolInfoView: View {
         let raw = school.homepage.trimmingCharacters(in: .whitespaces)
         guard !raw.isEmpty else { return nil }
         return URL(string: raw.contains("://") ? raw : "http://" + raw)
+    }
+}
+
+// MARK: - 시간표 설정
+
+struct TimetableSettingsView: View {
+    @Environment(AppState.self) private var app
+    @AppStorage("timetable.showsWeek") private var showsWeek = false
+    @State private var isConfirmingReset = false
+
+    var body: some View {
+        List {
+            Section {
+                Picker("처음 보여줄 화면", selection: $showsWeek) {
+                    Text("하루").tag(false)
+                    Text("일주일").tag(true)
+                }
+            } footer: {
+                Text("시간표 탭을 열 때 처음 보이는 보기예요. 시간표 화면에서 바꾸면 여기에도 반영돼요.")
+            }
+
+            Section {
+                LabeledContent("직접 고친 교시", value: "\(app.timetableEdits.count)개")
+                Button("직접 고친 내용 모두 지우기", role: .destructive) { isConfirmingReset = true }
+                    .disabled(app.timetableEdits.isEmpty)
+            } footer: {
+                Text("과목 · 교실 · 메모 · 색 · 수업 시간을 직접 고친 내용을 지우고 학교가 나이스에 등록한 시간표로 돌아가요.")
+            }
+
+            Section {
+                NavigationLink("수업 시간 (교시별 기본 시각)") { PeriodSettingsView() }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Color.sdGrouped)
+        .navigationTitle("시간표 설정")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("직접 고친 시간표를 모두 지울까요?", isPresented: $isConfirmingReset, titleVisibility: .visible) {
+            Button("모두 지우기", role: .destructive) { app.resetTimetableEdits() }
+            Button("취소", role: .cancel) {}
+        }
     }
 }

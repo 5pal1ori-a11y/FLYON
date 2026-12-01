@@ -134,6 +134,21 @@ def main():
               and data["comments"][0]["mine"] is False and data["comments"][0]["is_author"] is False
               and data["comments"][1]["parent_id"] == comment_id, f"{status} {data}")
 
+        status, data = call("GET", "/posts?scope=all&q=" + urllib.request.quote("점검용 글"), session=b)
+        check("검색", status == 200 and any(p["id"] == post_id for p in data["posts"]), f"{status}")
+        status, data = call("GET", "/posts?scope=all&q=" + urllib.request.quote("없는검색어zz"), session=b)
+        check("검색 결과 없음", status == 200 and all(p["id"] != post_id for p in data["posts"]), f"{status}")
+        status, data = call("GET", "/posts?scope=all&sort=popular&period=day", session=b)
+        check("오늘 인기", status == 200 and isinstance(data.get("posts"), list), f"{status}")
+        status, data = call("POST", f"/posts/{post_id}/like", session=b)
+        status, data = call("GET", "/me/likes", session=b)
+        check("내가 추천한 글", status == 200 and any(p["id"] == post_id for p in data["posts"]), f"{status} {data}")
+        call("POST", f"/posts/{post_id}/like", session=b)
+        status, data = call("GET", "/me/posts", session=a)
+        check("내가 쓴 글", status == 200 and any(p["id"] == post_id and p["mine"] for p in data["posts"]), f"{status}")
+        status, data = call("GET", "/me/comments", session=b)
+        check("내가 쓴 댓글", status == 200 and any(c["post"]["id"] == post_id for c in data["comments"]), f"{status} {data}")
+
         status, _ = call("DELETE", f"/posts/{post_id}", session=b)
         check("남의 글 삭제 → 403", status == 403, str(status))
         status, _ = call("DELETE", f"/comments/{comment_id}", session=a)

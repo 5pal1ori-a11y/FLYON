@@ -38,6 +38,8 @@ enum DebugScreenshot {
                           nickname: "예시_드럼", level: "고등", created_at: ago(180), like_count: 9, comment_count: 3, liked: false, mine: true),
             CommunityPost(id: "s4", channel: "question", title: "체육복 안 가져왔을 때 어떻게 해요", body: "전학 와서 잘 몰라요. 빌릴 수 있는 곳이 있나요?",
                           nickname: "예시_새내기", level: "중등", created_at: ago(300), like_count: 4, comment_count: 5, liked: false, mine: false),
+            CommunityPost(id: "s6", channel: "meal", title: "오늘 마늘보쌈 쌈장이 진짜 맛있었어요", body: "상추가 조금 모자랐지만 보쌈은 부드러웠어요. 메밀전병도 추천해요.",
+                          nickname: "예시_점심파", level: "고등", created_at: ago(35), like_count: 11, comment_count: 4, liked: false, mine: false),
             CommunityPost(id: "s5", channel: "free", title: "겨울방학에 뭐 할 거예요", body: "저는 책 다섯 권 읽기가 목표예요.",
                           nickname: "예시_책벌레", level: "초등", created_at: ago(1500), like_count: 6, comment_count: 9, liked: false, mine: false),
         ]
@@ -49,7 +51,7 @@ enum DebugScreenshot {
     /// 온보딩 화면을 찍는 경우 (학교 등록 전 상태)
     static var isOnboarding: Bool {
         guard let screen else { return false }
-        return ["welcome", "search", "info"].contains(screen)
+        return ["welcome", "search", "info", "class"].contains(screen)
     }
 
     /// 스크린샷에 쓰는 학교. 값은 나이스 schoolInfo 실제 응답이며, 화면의 급식·시간표·일정은 실제로 조회한다.

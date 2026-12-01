@@ -12,6 +12,8 @@ final class MealViewModel {
     private(set) var isStale = false
     private(set) var isTruncated = false
     private var mealsByDate: [String: [Meal]] = [:]
+    /// 가장 최근에 받아 온 시각 (화면 아래 "갱신" 표시)
+    private(set) var updatedAt: Date?
     private var loadedMonths: Set<String> = []
 
     var weekDays: [Date] { SDCalendar.schoolWeek(startingAt: SDCalendar.startOfWeek(selectedDate)) }
@@ -31,6 +33,14 @@ final class MealViewModel {
     func move(days: Int) {
         selectedDate = SDCalendar.addDays(days, to: selectedDate)
     }
+
+    func moveMonth(by months: Int) {
+        let target = SDCalendar.addMonths(months, to: SDCalendar.startOfMonth(selectedDate))
+        // 이번 달로 돌아오면 오늘을, 아니면 그 달 1일을 고른다.
+        selectedDate = SDCalendar.monthKey(target) == SDCalendar.monthKey(Date()) ? SDCalendar.startOfDay(Date()) : target
+    }
+
+    var isThisMonth: Bool { SDCalendar.monthKey(selectedDate) == SDCalendar.monthKey(Date()) }
 
     func goToday() {
         selectedDate = SDCalendar.startOfDay(Date())
@@ -62,6 +72,7 @@ final class MealViewModel {
                 let fetched = try await repository.meals(school: school, month: date, force: force)
                 if fetched.isStale { isStale = true }
                 if fetched.isTruncated { isTruncated = true }
+                updatedAt = max(updatedAt ?? fetched.fetchedAt, fetched.fetchedAt)
                 let prefix = key
                 mealsByDate = mealsByDate.filter { !$0.key.hasPrefix(prefix) }
                 for (day, list) in Dictionary(grouping: fetched.value, by: \.date) {
@@ -87,13 +98,20 @@ struct MealView: View {
 
     private var weekStart: Date { SDCalendar.startOfWeek(model.selectedDate) }
 
-    /// 월~일 7일. 주말에 급식이 나오는 학교(기숙사 등)도 있어 급식은 7일을 모두 보여준다.
+    /// 월~일 7일. 주말에 급식이 나오는 학교(기숙사 등)도 있어 7일을 모두 보여준다.
     private var weekDates: [Date] { (0..<7).map { SDCalendar.addDays($0, to: weekStart) } }
+
+    private var monthDates: [Date] {
+        let first = SDCalendar.startOfMonth(model.selectedDate)
+        return (0..<SDCalendar.daysInMonth(first)).map { SDCalendar.addDays($0, to: first) }
+    }
+
+    private var visibleDates: [Date] { app.mealMode == .monthly ? monthDates : weekDates }
 
     private var contextKey: String { "\(profile.school.id)|\(app.refreshToken)" }
 
     private var reloadKey: String {
-        let months = Set(weekDates.map(SDCalendar.monthKey)).sorted().joined(separator: ",")
+        let months = Set(visibleDates.map(SDCalendar.monthKey)).sorted().joined(separator: ",")
         return "\(contextKey)|\(months)|\(retryCount)"
     }
 
@@ -112,26 +130,18 @@ struct MealView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: SDSpace.l) {
+                    Text(profile.school.name)
+                        .font(.sdSubStrong)
+                        .foregroundStyle(Color.sdSubText)
+                        .padding(.horizontal, SDSpace.xs)
+                        .padding(.top, -SDSpace.s)
+
                     Picker("보기 방식", selection: Binding(get: { app.mealMode }, set: { app.mealMode = $0 })) {
                         ForEach(MealMode.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
 
-                    VStack(spacing: SDSpace.s) {
-                        SDPeriodBar(
-                            title: weekTitle,
-                            resetTitle: model.isToday ? nil : "오늘",
-                            onPrevious: { model.move(days: -7) },
-                            onNext: { model.move(days: 7) },
-                            onReset: { model.goToday() }
-                        )
-                        if app.mealMode == .daily {
-                            SDWeekStrip(
-                                days: weekDates, selected: model.selectedDate,
-                                marked: Set(weekDates.filter { model.meal(on: $0) != nil }.map(SDCalendar.ymd))
-                            ) { model.selectedDate = $0 }
-                        }
-                    }
+                    navigator
 
                     if model.isStale { SDNotice(kind: .stale) }
                     if model.isTruncated { SDNotice(kind: .truncated) }
@@ -150,7 +160,9 @@ struct MealView: View {
                         switch app.mealMode {
                         case .daily: daily
                         case .weekly: weekly
+                        case .monthly: monthly
                         }
+                        sourceLine
                     }
                 }
                 .padding(.horizontal, SDSpace.xl)
@@ -169,13 +181,57 @@ struct MealView: View {
                 }
             }
             .refreshable {
-                await model.load(dates: weekDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: true)
+                await model.load(dates: visibleDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: true)
             }
             .task(id: reloadKey) {
-                await model.load(dates: weekDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: false)
+                await model.load(dates: visibleDates, school: profile.school, repository: app.repository, contextKey: contextKey, force: false)
+            }
+            .onAppear {
+                if DebugScreenshot.screen == "meal-monthly" { app.mealMode = .monthly }
             }
             .sensoryFeedback(.selection, trigger: model.selectedDate)
         }
+    }
+
+    // MARK: 날짜 이동 (보기 방식마다 하루 · 한 주 · 한 달)
+
+    @ViewBuilder
+    private var navigator: some View {
+        switch app.mealMode {
+        case .daily:
+            VStack(spacing: SDSpace.s) {
+                SDPeriodBar(
+                    title: SDCalendar.string(model.selectedDate, "M월 d일 EEEE"),
+                    resetTitle: model.isToday ? nil : "오늘",
+                    onPrevious: { model.move(days: -1) },
+                    onNext: { model.move(days: 1) },
+                    onReset: { model.goToday() }
+                )
+                SDWeekStrip(days: weekDates, selected: model.selectedDate, marked: markedDays(weekDates)) {
+                    model.selectedDate = $0
+                }
+            }
+        case .weekly:
+            SDPeriodBar(
+                title: weekTitle,
+                resetTitle: model.isThisWeek ? nil : "이번 주",
+                onPrevious: { model.move(days: -7) },
+                onNext: { model.move(days: 7) },
+                onReset: { model.goToday() }
+            )
+        case .monthly:
+            SDPeriodBar(
+                title: SDCalendar.string(model.selectedDate, "yyyy년 M월"),
+                resetTitle: model.isThisMonth ? nil : "이번 달",
+                onPrevious: { model.moveMonth(by: -1) },
+                onNext: { model.moveMonth(by: 1) },
+                onReset: { model.goToday() }
+            )
+        }
+    }
+
+    private func markedDays(_ dates: [Date]) -> Set<String> {
+        Set(dates.filter { model.meal(on: $0) != nil }.map(SDCalendar.ymd))
     }
 
     private func shareText(for meal: Meal) -> String {
@@ -186,12 +242,28 @@ struct MealView: View {
         return lines.joined(separator: "\n")
     }
 
+    /// 데이터 출처와 갱신 시각
+    private var sourceLine: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "info.circle")
+            Text("나이스 교육정보 개방 포털" + (model.updatedAt.map { " · \(SDCalendar.string($0, "M월 d일 HH:mm")) 갱신" } ?? ""))
+        }
+        .font(.caption)
+        .foregroundStyle(Color.sdSubText)
+        .padding(.horizontal, SDSpace.xs)
+    }
+
     // MARK: 일간
 
     @ViewBuilder
     private var daily: some View {
-        let meals = model.meals(on: model.selectedDate)
-        if let primary = model.meal(on: model.selectedDate) {
+        mealDay(model.selectedDate)
+    }
+
+    @ViewBuilder
+    private func mealDay(_ date: Date) -> some View {
+        let meals = model.meals(on: date)
+        if let primary = model.meal(on: date) {
             // 아침 · 점심 · 저녁을 차례로 보여 준다. (학교에 따라 점심만 있는 날이 대부분)
             ForEach(meals) { meal in
                 MealMenu(meal: meal, showsHint: meal.id == meals.last?.id)
@@ -216,7 +288,7 @@ struct MealView: View {
                 .foregroundStyle(Color.sdText)
             Text(
                 SDCalendar.string(model.selectedDate, "M월 d일 EEEE")
-                    + (nearest == nil ? "\n이번 주에는 등록된 급식이 없어요." : "\n주말·공휴일이거나 아직 등록되지 않았을 수 있어요.")
+                    + (nearest == nil ? "\n방학이거나 이번 주에는 등록된 급식이 없어요." : "\n주말·공휴일이거나 아직 등록되지 않았을 수 있어요.")
             )
             .font(.sdCaption)
             .foregroundStyle(Color.sdSubText)
@@ -250,7 +322,7 @@ struct MealView: View {
                     model.selectedDate = day
                     app.mealMode = .daily
                 } label: {
-                    WeeklyMealRow(day: day, meal: model.meal(on: day))
+                    WeeklyMealRow(day: day, meals: model.meals(on: day))
                 }
                 .buttonStyle(.plain)
                 if index < days.count - 1 {
@@ -260,6 +332,95 @@ struct MealView: View {
         }
         .padding(.vertical, SDSpace.xs)
         .sdCard()
+    }
+
+    // MARK: 월간
+
+    @ViewBuilder
+    private var monthly: some View {
+        MealMonthGrid(month: SDCalendar.startOfMonth(model.selectedDate), selected: model.selectedDate,
+                      marked: markedDays(monthDates)) { model.selectedDate = $0 }
+        HStack {
+            Text(SDCalendar.string(model.selectedDate, "M월 d일 EEEE"))
+                .font(.sdSection)
+                .foregroundStyle(Color.sdText)
+            Spacer()
+        }
+        .padding(.horizontal, SDSpace.xs)
+        .padding(.top, SDSpace.xs)
+        mealDay(model.selectedDate)
+    }
+}
+
+// MARK: - 월간 달력
+
+private struct MealMonthGrid: View {
+    let month: Date
+    let selected: Date
+    let marked: Set<String>
+    let onSelect: (Date) -> Void
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
+    private let symbols = ["일", "월", "화", "수", "목", "금", "토"]
+
+    private var cells: [Date?] {
+        let leading = SDCalendar.calendar.component(.weekday, from: month) - 1
+        let days = (0..<SDCalendar.daysInMonth(month)).map { Optional(SDCalendar.addDays($0, to: month)) }
+        return Array(repeating: nil, count: leading) + days
+    }
+
+    var body: some View {
+        VStack(spacing: SDSpace.xs) {
+            LazyVGrid(columns: columns, spacing: 0) {
+                ForEach(Array(symbols.enumerated()), id: \.offset) { index, symbol in
+                    Text(symbol)
+                        .font(.sdMicro)
+                        .foregroundStyle(index == 0 ? Color.sdDanger.opacity(0.8) : Color.sdSubText)
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                        .accessibilityHidden(true)
+                }
+            }
+            LazyVGrid(columns: columns, spacing: 2) {
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, date in
+                    if let date {
+                        cell(date)
+                    } else {
+                        Color.clear.frame(height: 46)
+                    }
+                }
+            }
+        }
+        .padding(SDSpace.s)
+        .sdCard()
+    }
+
+    private func cell(_ date: Date) -> some View {
+        let isSelected = SDCalendar.isSameDay(date, selected)
+        let isToday = SDCalendar.isSameDay(date, Date())
+        let hasMeal = marked.contains(SDCalendar.ymd(date))
+        return Button {
+            onSelect(date)
+        } label: {
+            VStack(spacing: 3) {
+                Text(SDCalendar.string(date, "d"))
+                    .font(.system(.callout, design: .rounded, weight: isSelected || isToday ? .bold : .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? Color.white : (isToday ? Color.sdPrimary : (hasMeal ? Color.sdText : Color.sdSubText)))
+                    .frame(width: 34, height: 34)
+                    .background(isSelected ? Color.sdHero : Color.clear, in: Circle())
+                    .overlay {
+                        if isToday && !isSelected { Circle().strokeBorder(Color.sdPrimary, lineWidth: 1.5) }
+                    }
+                Circle()
+                    .fill(hasMeal ? SubjectColor.palette[2].ink : Color.clear)
+                    .frame(width: 5, height: 5)
+            }
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(SDCalendar.string(date, "M월 d일 EEEE") + (hasMeal ? ", 급식 있음" : ", 급식 없음"))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -404,7 +565,7 @@ private struct MealFacts: View {
 
 private struct WeeklyMealRow: View {
     let day: Date
-    let meal: Meal?
+    let meals: [Meal]
 
     private var isToday: Bool { SDCalendar.isSameDay(day, Date()) }
 
@@ -421,34 +582,38 @@ private struct WeeklyMealRow: View {
             }
             .frame(width: 40)
 
-            VStack(alignment: .leading, spacing: 6) {
-                if let meal, !meal.dishes.isEmpty {
-                    HStack(spacing: SDSpace.s) {
-                        Text(meal.displayTypeName)
-                            .font(.sdCaptionStrong)
-                            .foregroundStyle(isToday ? Color.sdPrimary : Color.sdSecondaryText)
-                        if isToday {
-                            SDTag(text: "오늘", foreground: .white, background: .sdHero)
-                        }
-                        Spacer(minLength: 0)
-                        if let calories = meal.calories {
-                            Text(calories)
-                                .font(.sdCaption)
-                                .monospacedDigit()
-                                .foregroundStyle(Color.sdSubText)
-                        }
-                    }
-                    Text(meal.dishes.map(\.name).joined(separator: ", "))
-                        .font(.sdBody)
-                        .foregroundStyle(Color.sdText)
-                        .lineSpacing(3)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
+            VStack(alignment: .leading, spacing: SDSpace.m) {
+                if meals.isEmpty {
                     Text("등록된 급식 정보가 없어요")
                         .font(.sdSub)
                         .foregroundStyle(Color.sdSubText)
                         .padding(.top, SDSpace.xs)
+                } else {
+                    ForEach(meals) { meal in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: SDSpace.s) {
+                                Text(meal.displayTypeName)
+                                    .font(.sdCaptionStrong)
+                                    .foregroundStyle(isToday ? Color.sdPrimary : Color.sdSecondaryText)
+                                if isToday && meal.id == meals.first?.id {
+                                    SDTag(text: "오늘", foreground: .white, background: .sdHero)
+                                }
+                                Spacer(minLength: 0)
+                                if let calories = meal.calories {
+                                    Text(calories)
+                                        .font(.sdCaption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Color.sdSubText)
+                                }
+                            }
+                            Text(meal.dishes.map(\.name).joined(separator: ", "))
+                                .font(.sdBody)
+                                .foregroundStyle(Color.sdText)
+                                .lineSpacing(3)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
             }
             Spacer(minLength: 0)

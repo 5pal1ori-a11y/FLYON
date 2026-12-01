@@ -121,16 +121,17 @@ final class SchoolDayUITests: XCTestCase {
 
     func testMealDateChange() {
         launch("meal")
-        let weekTitle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", " – ")).firstMatch
-        XCTAssertTrue(weekTitle.waitForExistence(timeout: 20), "급식 화면이 뜨지 않음")
-        let before = weekTitle.label
+        let title = app.staticTexts["periodTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20), "급식 화면이 뜨지 않음")
+        let today = title.label
 
+        // 일간: 하루씩 이동
         app.buttons["다음"].tap()
-        XCTAssertNotEqual(weekTitle.label, before, "다음 주로 이동하지 않음")
+        XCTAssertNotEqual(title.label, today, "다음 날로 이동하지 않음")
         let reset = app.buttons["오늘"]
         XCTAssertTrue(reset.waitForExistence(timeout: 5), "오늘 버튼이 나타나지 않음")
         reset.tap()
-        XCTAssertEqual(weekTitle.label, before, "오늘로 돌아오지 않음")
+        XCTAssertEqual(title.label, today, "오늘로 돌아오지 않음")
 
         // 날짜 띠에서 다른 날 선택
         let days = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "요일"))
@@ -139,10 +140,14 @@ final class SchoolDayUITests: XCTestCase {
         target.tap()
         XCTAssertTrue(target.isSelected, "날짜를 눌러도 선택되지 않음")
 
-        // 주간 보기 전환
+        // 주간 · 월간 전환
         app.buttons["주간"].tap()
-        XCTAssertTrue(app.buttons["일간"].exists)
-        attachScreen("meal-weekly")
+        XCTAssertTrue(title.label.contains(" – "), "주간 제목이 아님: \(title.label)")
+        app.buttons["월간"].tap()
+        XCTAssertTrue(title.label.contains("년"), "월간 제목이 아님: \(title.label)")
+        let monthDays = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "급식"))
+        XCTAssertGreaterThanOrEqual(monthDays.count, 28, "월간 달력이 보이지 않음")
+        attachScreen("meal-monthly")
     }
 
     // MARK: 일정 추가 · 삭제

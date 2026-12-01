@@ -309,6 +309,7 @@ struct SDPeriodBar: View {
                 .foregroundStyle(Color.sdText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .accessibilityIdentifier("periodTitle")
             if let resetTitle, let onReset {
                 Button(resetTitle, action: onReset)
                     .font(.sdCaptionStrong)
@@ -399,7 +400,7 @@ enum PeriodStatus {
         var result: [Int: PeriodStatus] = [:]
         var foundNext = false
         for item in periods.sorted(by: { $0.period < $1.period }) {
-            let range = settings.range(for: item.period)
+            let range = settings.range(for: item)
             if nowMinutes >= range.end {
                 result[item.period] = .done
             } else if nowMinutes >= range.start {
@@ -424,7 +425,7 @@ enum ClassMoment {
         let sorted = periods.sorted { $0.period < $1.period }
         guard let last = sorted.last else { return .noClass }
         for (index, item) in sorted.enumerated() {
-            let range = settings.range(for: item.period)
+            let range = settings.range(for: item)
             if nowMinutes < range.start {
                 return .upcoming(next: item, minutesUntil: range.start - nowMinutes, isFirst: index == 0)
             }
@@ -477,7 +478,14 @@ struct DishRow: View {
                         .foregroundStyle(Color.sdSubText)
                         .accessibilityLabel("싫어하는 메뉴")
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: SDSpace.s)
+                if allergens == .names, !dish.allergens.isEmpty {
+                    Text(dish.allergens.map(String.init).joined(separator: "."))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Color.sdSubText)
+                        .accessibilityHidden(true)
+                }
             }
             if allergens == .names, !dish.allergens.isEmpty {
                 Text(dish.allergens.map(Allergen.name).joined(separator: " · "))

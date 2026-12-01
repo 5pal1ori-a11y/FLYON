@@ -3,7 +3,8 @@
 //   GET    /me                                                    → { nickname, school_id, school_name }
 //   POST   /school               { school_id, school_name, school_level }  학교 변경 (30일에 한 번)
 //   DELETE /me                                                    탈퇴: 글·댓글·추천·신고·차단 전부 삭제
-//   GET    /posts?scope=all|school&channel=&sort=latest|popular&before=  → { posts }
+//   GET    /posts?scope=all|school&channel=&sort=latest|popular&period=day|week|month&q=&before=  → { posts }
+//   GET    /me/posts | /me/comments | /me/likes                   내 활동 (내가 쓴 글 · 댓글 · 추천한 글)
 //   POST   /posts                { channel, title, body }         → { post }
 //   GET    /posts/:id                                             → { post, comments }
 //   DELETE /posts/:id            (내 글)
@@ -245,8 +246,12 @@ Deno.serve(async (req) => {
     if (CHANNELS.includes(channel)) q = q.eq("channel", channel);
     const blocked = await blockedIds(me.member_id);
     if (blocked.length > 0) q = q.not("member_id", "in", `(${blocked.join(",")})`);
+    // 검색: 제목·내용에 들어 있는 글 (PostgREST 필터 문법에 쓰이는 기호는 지운다)
+    const keyword = (url.searchParams.get("q") ?? "").replace(/[%,().*\\]/g, " ").trim().slice(0, 30);
+    if (keyword.length >= 2) q = q.or(`title.ilike.%${keyword}%,body.ilike.%${keyword}%`);
     if (sort === "popular") {
-      q = q.gte("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
+      const days = { day: 1, week: 7, month: 30 }[url.searchParams.get("period") ?? "week"] ?? 7;
+      q = q.gte("created_at", new Date(Date.now() - days * 86_400_000).toISOString())
         .order("like_count", { ascending: false }).order("created_at", { ascending: false }).limit(30);
     } else {
       if (before && !Number.isNaN(Date.parse(before))) q = q.lt("created_at", before);
@@ -255,6 +260,42 @@ Deno.serve(async (req) => {
     const { data, error } = await q;
     if (error) return bad("잠시 후 다시 시도해 주세요.", 500);
     return json({ posts: await presentPosts((data ?? []) as PostRow[], me) });
+  }
+
+  // ── 내 활동 ─────────────────────────────────────────────────────────────
+  if (method === "GET" && path === "/me/posts") {
+    const { data } = await db.from("schoolday_posts").select(POST_COLUMNS)
+      .eq("member_id", me.member_id).order("created_at", { ascending: false }).limit(50);
+    return json({ posts: await presentPosts((data ?? []) as PostRow[], me) });
+  }
+
+  if (method === "GET" && path === "/me/likes") {
+    const { data: likes } = await db.from("schoolday_likes").select("post_id")
+      .eq("member_id", me.member_id).order("created_at", { ascending: false }).limit(50);
+    const ids = (likes ?? []).map((r: { post_id: string }) => r.post_id);
+    if (ids.length === 0) return json({ posts: [] });
+    const { data } = await db.from("schoolday_posts").select(POST_COLUMNS).in("id", ids).eq("hidden", false);
+    const order = new Map<string, number>(ids.map((id: string, i: number) => [id, i] as [string, number]));
+    const rows = ((data ?? []) as PostRow[]).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    return json({ posts: await presentPosts(rows, me) });
+  }
+
+  if (method === "GET" && path === "/me/comments") {
+    const { data: rows } = await db.from("schoolday_comments").select("id,body,created_at,post_id")
+      .eq("member_id", me.member_id).eq("hidden", false).order("created_at", { ascending: false }).limit(50);
+    const postIds = [...new Set<string>((rows ?? []).map((r: { post_id: string }) => r.post_id))];
+    const { data: posts } = postIds.length
+      ? await db.from("schoolday_posts").select(POST_COLUMNS + ",hidden").in("id", postIds)
+      : { data: [] };
+    const visible = ((posts ?? []) as (PostRow & { hidden: boolean })[]).filter((p) => !p.hidden || p.member_id === me.member_id);
+    const presented = new Map((await presentPosts(visible, me)).map((p) => [p.id, p]));
+    return json({
+      comments: (rows ?? [])
+        .filter((r: { post_id: string }) => presented.has(r.post_id))
+        .map((r: { id: string; body: string; created_at: string; post_id: string }) => ({
+          id: r.id, body: r.body, created_at: r.created_at, post: presented.get(r.post_id),
+        })),
+    });
   }
 
   // ── 글쓰기 ──────────────────────────────────────────────────────────────

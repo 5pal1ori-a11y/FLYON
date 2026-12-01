@@ -22,6 +22,10 @@ struct PeriodEditSheet: View {
     @State private var subject = ""
     @State private var memo = ""
     @State private var room = ""
+    /// 이 교시만 수업 시간을 따로 정할지
+    @State private var usesCustomTime = false
+    @State private var startTime = Date()
+    @State private var endTime = Date()
     @State private var colorIndex: Int?
     @State private var isLoaded = false
 
@@ -76,6 +80,28 @@ struct PeriodEditSheet: View {
                 .frame(minHeight: 52)
             }
 
+            SDFieldGroup(label: "수업 시간") {
+                Toggle("이 교시만 시간 따로 정하기", isOn: $usesCustomTime)
+                    .tint(Color.sdHero)
+                    .frame(minHeight: 52)
+                if usesCustomTime {
+                    SDMenuDivider(inset: 0)
+                    DatePicker("시작", selection: $startTime, displayedComponents: .hourAndMinute)
+                        .environment(\.timeZone, SDCalendar.timeZone)
+                        .frame(minHeight: 52)
+                    SDMenuDivider(inset: 0)
+                    DatePicker("끝", selection: $endTime, in: startTime..., displayedComponents: .hourAndMinute)
+                        .environment(\.timeZone, SDCalendar.timeZone)
+                        .frame(minHeight: 52)
+                } else {
+                    SDMenuDivider(inset: 0)
+                    LabeledContent("기본 시간", value: app.periodSettings.label(for: period))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.sdSubText)
+                        .frame(minHeight: 44)
+                }
+            }
+
             SDFieldGroup(label: "색") {
                 HStack(spacing: 0) {
                     colorButton(index: nil)
@@ -105,7 +131,7 @@ struct PeriodEditSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
-        .presentationDetents([.fraction(0.7), .large])
+        .presentationDetents([.medium, .large])
         .onAppear {
             guard !isLoaded else { return }
             isLoaded = true
@@ -114,8 +140,26 @@ struct PeriodEditSheet: View {
             subject = saved?.subject.isEmpty == false ? (saved?.subject ?? "") : (target.schoolSubject ?? "")
             memo = saved?.memo ?? ""
             room = saved?.room ?? ""
+            let base = app.periodSettings.range(for: target.period)
+            if let start = saved?.startMinutes, let end = saved?.endMinutes, end > start {
+                usesCustomTime = true
+                startTime = Self.time(start)
+                endTime = Self.time(end)
+            } else {
+                startTime = Self.time(base.start)
+                endTime = Self.time(base.end)
+            }
             colorIndex = saved?.colorIndex
         }
+    }
+
+    private var timeLabel: String {
+        guard usesCustomTime else { return app.periodSettings.label(for: period) }
+        return "\(PeriodSettings.clock(SDCalendar.minutesOfDay(startTime))) – \(PeriodSettings.clock(SDCalendar.minutesOfDay(endTime)))"
+    }
+
+    private static func time(_ minutes: Int) -> Date {
+        SDCalendar.calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
     }
 
     private func save() {
@@ -124,7 +168,9 @@ struct PeriodEditSheet: View {
                 subject: trimmedSubject,
                 memo: memo.trimmingCharacters(in: .whitespacesAndNewlines),
                 colorIndex: colorIndex,
-                room: room.trimmingCharacters(in: .whitespacesAndNewlines)
+                room: room.trimmingCharacters(in: .whitespacesAndNewlines),
+                startMinutes: usesCustomTime ? SDCalendar.minutesOfDay(startTime) : nil,
+                endMinutes: usesCustomTime ? SDCalendar.minutesOfDay(endTime) : nil
             ),
             weekday: target.weekday, period: period
         )
@@ -142,7 +188,7 @@ struct PeriodEditSheet: View {
                     .font(.sdBodyStrong)
                     .foregroundStyle(trimmedSubject.isEmpty ? Color.sdSubText : Color.sdText)
                     .lineLimit(1)
-                Text([app.periodSettings.label(for: period), room].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([timeLabel, room].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.sdCaption)
                     .monospacedDigit()
                     .foregroundStyle(Color.sdSecondaryText)

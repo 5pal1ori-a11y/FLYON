@@ -68,6 +68,7 @@ jobs:
           shoot 01-welcome welcome
           shoot 02-search search
           shoot 03-info info
+          shoot 03b-class class
           shoot 04-home home
           shoot 05-home-bottom home-bottom
           shoot 06-timetable timetable
@@ -76,6 +77,7 @@ jobs:
           shoot 08-timetable-share timetable-share
           shoot 09-meal meal
           shoot 10-meal-weekly meal-weekly
+          shoot 10b-meal-monthly meal-monthly
           shoot 11-schedule schedule
           shoot 12-schedule-add schedule-add
           shoot 13-notifications notifications
@@ -83,6 +85,8 @@ jobs:
           shoot 15-my my
           shoot 16-community community
           shoot 17-community-feed community-feed
+          shoot 18-community-popular community-popular
+          shoot 19-community-channels community-channels
           MODE=dark
           xcrun simctl ui "$UDID" appearance dark
           shoot 01-home home

@@ -15,24 +15,56 @@ final class CommunityFeedModel {
         var title: String { self == .latest ? "최신" : "인기" }
     }
 
+    enum Period: String, CaseIterable, Identifiable {
+        case day, week, month
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .day: return "오늘"
+            case .week: return "이번 주"
+            case .month: return "이번 달"
+            }
+        }
+    }
+
     enum Phase { case loading, ready, failed(String) }
 
-    var scope: Scope = .all
-    var sort: Sort = .latest
+    /// "/posts"(목록), "/me/posts"(내가 쓴 글), "/me/likes"(추천한 글)
+    let endpoint: String
+    /// 전체 게시판 · 최신순일 때 위에 "이번 주 인기"를 함께 불러올지
+    let showsHot: Bool
+    var scope: Scope
+    var sort: Sort
+    var period: Period = .week
     /// nil이면 모든 게시판
     var channel: String?
+    /// 검색어 (2자 이상일 때만 보낸다)
+    var keyword = ""
     private(set) var posts: [CommunityPost] = []
-    /// 전체 게시판 · 최신순일 때 위에 보여 주는 이번 주 인기 글
     private(set) var hot: [CommunityPost] = []
     private(set) var phase: Phase = .loading
     private(set) var canLoadMore = false
     private(set) var isLoadingMore = false
 
-    var filterKey: String { "\(scope.rawValue)|\(sort.rawValue)|\(channel ?? "")" }
+    init(endpoint: String = "/posts", scope: Scope = .all, sort: Sort = .latest, channel: String? = nil, showsHot: Bool = false) {
+        self.endpoint = endpoint
+        self.scope = scope
+        self.sort = sort
+        self.channel = channel
+        self.showsHot = showsHot
+    }
+
+    var filterKey: String { "\(endpoint)|\(scope.rawValue)|\(sort.rawValue)|\(period.rawValue)|\(channel ?? "")|\(keyword)" }
+
+    private var isList: Bool { endpoint == "/posts" }
 
     private func query(before: String? = nil) -> [String: String] {
+        guard isList else { return [:] }
         var query = ["scope": scope.rawValue, "sort": sort.rawValue]
+        if sort == .popular { query["period"] = period.rawValue }
         if let channel { query["channel"] = channel }
+        let trimmed = keyword.trimmingCharacters(in: .whitespaces)
+        if trimmed.count >= 2 { query["q"] = trimmed }
         if let before { query["before"] = before }
         return query
     }
@@ -41,17 +73,18 @@ final class CommunityFeedModel {
         guard let token = store.session else { return }
         if showsLoading { phase = .loading }
         do {
-            let response: PostsResponse = try await CommunityAPI.request("GET", "/posts", query: query(), token: token)
+            let response: PostsResponse = try await CommunityAPI.request("GET", endpoint, query: query(), token: token)
             posts = response.posts
-            if channel == nil && sort == .latest {
+            canLoadMore = isList && sort == .latest && response.posts.count >= 20
+            if showsHot && channel == nil && sort == .latest && keyword.isEmpty {
                 var hotQuery = query()
                 hotQuery["sort"] = "popular"
+                hotQuery["period"] = "week"
                 let popular: PostsResponse? = try? await CommunityAPI.request("GET", "/posts", query: hotQuery, token: token)
                 hot = Array((popular?.posts ?? []).filter { $0.like_count > 0 }.prefix(5))
             } else {
                 hot = []
             }
-            canLoadMore = sort == .latest && response.posts.count >= 20
             phase = .ready
         } catch is CancellationError {
             return
@@ -67,7 +100,7 @@ final class CommunityFeedModel {
         defer { isLoadingMore = false }
         do {
             let response: PostsResponse = try await CommunityAPI.request(
-                "GET", "/posts", query: query(before: last.created_at), token: token
+                "GET", endpoint, query: query(before: last.created_at), token: token
             )
             let known = Set(posts.map(\.id))
             posts += response.posts.filter { !known.contains($0.id) }
@@ -80,8 +113,15 @@ final class CommunityFeedModel {
 
     /// 스크린샷 모드(디버그 전용): 예시 글로 목록을 채운다.
     func showSample() {
-        posts = DebugScreenshot.samplePosts.filter { channel == nil || $0.channel == channel }
-        hot = channel == nil && sort == .latest
+        var list = DebugScreenshot.samplePosts
+        switch endpoint {
+        case "/me/posts": list = list.filter(\.mine)
+        case "/me/likes": list = list.filter(\.liked)
+        default: list = list.filter { channel == nil || $0.channel == channel }
+        }
+        if sort == .popular { list.sort { $0.like_count > $1.like_count } }
+        posts = list
+        hot = showsHot && channel == nil && sort == .latest
             ? Array(DebugScreenshot.samplePosts.sorted { $0.like_count > $1.like_count }.prefix(3)) : []
         canLoadMore = false
         phase = .ready
@@ -94,35 +134,59 @@ final class CommunityFeedModel {
 
     func update(_ post: CommunityPost) {
         if let index = posts.firstIndex(where: { $0.id == post.id }) { posts[index] = post }
+        if let index = hot.firstIndex(where: { $0.id == post.id }) { hot[index] = post }
     }
 
     func remove(id: String) {
         posts.removeAll { $0.id == id }
+        hot.removeAll { $0.id == id }
     }
 }
 
-/// 커뮤니티 탭. 가입 전에는 소개와 규칙을, 가입 후에는 글 목록을 보여 준다.
+/// 커뮤니티 안의 화면 이동
+enum CommunityRoute: Hashable {
+    case channel(String)
+    case school
+    case search
+}
+
+/// 커뮤니티 탭: 피드 · 인기 · 채널 · 내 활동
 struct CommunityView: View {
     let profile: StudentProfile
 
+    enum Tab: String, CaseIterable, Identifiable {
+        case feed, popular, channels, activity
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .feed: return "피드"
+            case .popular: return "인기"
+            case .channels: return "채널"
+            case .activity: return "내 활동"
+            }
+        }
+    }
+
+    @Environment(AppState.self) private var app
     @Environment(CommunityStore.self) private var store
-    @State private var model = CommunityFeedModel()
+    @State private var tab: Tab = .feed
+    @State private var path: [CommunityRoute] = []
+    @State private var feed = CommunityFeedModel(showsHot: true)
+    @State private var popular = CommunityFeedModel(sort: .popular)
     @State private var isJoining = false
     @State private var isComposing = false
     @State private var schoolError: String?
 
-    /// 스크린샷 모드(디버그 전용)에서 예시 글로 목록 화면을 보여 준다.
-    private var isSample: Bool { DebugScreenshot.screen == "community-feed" }
+    /// 스크린샷 모드(디버그 전용)에서 예시 글로 화면을 보여 준다.
+    private var isSample: Bool { DebugScreenshot.screen?.hasPrefix("community-") == true }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
-                if isSample {
-                    feed
+                if isSample || (CommunityAPI.isConfigured && store.isJoined) {
+                    joined
                 } else if !CommunityAPI.isConfigured {
                     unavailable
-                } else if store.isJoined {
-                    feed
                 } else {
                     intro
                 }
@@ -132,16 +196,46 @@ struct CommunityView: View {
             .navigationDestination(for: CommunityPost.self) { post in
                 PostDetailView(
                     post: post,
-                    onUpdate: { model.update($0) },
-                    onRemove: { model.remove(id: $0) },
-                    onBlock: { Task { await model.reload(store: store, showsLoading: false) } }
+                    onUpdate: { feed.update($0); popular.update($0) },
+                    onRemove: { feed.remove(id: $0); popular.remove(id: $0) },
+                    onBlock: { Task { await feed.reload(store: store, showsLoading: false) } }
                 )
+            }
+            .navigationDestination(for: CommunityRoute.self) { route in
+                switch route {
+                case .channel(let id): ChannelFeedView(channel: id, schoolOnly: false, isSample: isSample)
+                case .school: ChannelFeedView(channel: nil, schoolOnly: true, isSample: isSample)
+                case .search: CommunitySearchView()
+                }
+            }
+            .toolbar {
+                if isSample || store.isJoined {
+                    ToolbarItem(placement: .primaryAction) {
+                        NavigationLink(value: CommunityRoute.search) {
+                            Image(systemName: "magnifyingglass")
+                        }
+                        .accessibilityLabel("글 검색")
+                    }
+                }
             }
             .sheet(isPresented: $isJoining) {
                 CommunityJoinSheet(school: profile.school)
             }
             .sheet(isPresented: $isComposing) {
-                ComposeSheet(initialChannel: model.channel) { model.insert($0) }
+                ComposeSheet(initialChannel: nil) { feed.insert($0) }
+            }
+            .onAppear {
+                switch DebugScreenshot.screen {
+                case "community-channels": tab = .channels
+                case "community-popular": tab = .popular
+                default: break
+                }
+            }
+            .onChange(of: app.pendingCommunityChannel, initial: true) { _, channel in
+                // 홈 등 다른 탭에서 특정 게시판을 열어 달라고 한 경우
+                guard let channel else { return }
+                app.pendingCommunityChannel = nil
+                path = [.channel(channel)]
             }
         }
     }
@@ -218,87 +312,17 @@ struct CommunityView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: 글 목록
+    // MARK: 가입한 뒤: 위쪽 메뉴 + 내용
 
-    private var feed: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: SDSpace.l) {
-                if let schoolID = store.schoolID, schoolID != profile.school.id {
-                    schoolMismatch
-                }
-
-                Picker("범위", selection: $model.scope) {
-                    ForEach(CommunityFeedModel.Scope.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-
-                boards
-
-                if !model.hot.isEmpty {
-                    hotStrip
-                }
-
-                HStack(spacing: SDSpace.s) {
-                    Text(model.channel.map { CommunityChannel.title(for: $0) } ?? "전체 글")
-                        .font(.sdSection)
-                        .foregroundStyle(Color.sdText)
-                    Spacer()
-                    ForEach(CommunityFeedModel.Sort.allCases) { sort in
-                        SDChip(title: sort.title, isSelected: model.sort == sort) { model.sort = sort }
-                    }
-                }
-                .padding(.horizontal, SDSpace.xs)
-                .padding(.vertical, -SDSpace.xs)
-
-                switch model.phase {
-                case .loading:
-                    SDCard { SDLoading() }
-                case .failed(let message):
-                    SDCard {
-                        SDStateMessage(
-                            systemImage: "exclamationmark.triangle", title: "글을 불러오지 못했어요", message: message,
-                            retry: { Task { await model.reload(store: store, showsLoading: true) } }
-                        )
-                    }
-                case .ready:
-                    if model.posts.isEmpty {
-                        SDCard {
-                            SDStateMessage(
-                                systemImage: "square.and.pencil",
-                                title: "아직 글이 없어요",
-                                message: "첫 번째 글을 남겨 보세요.",
-                                retryTitle: "글쓰기",
-                                retry: { isComposing = true }
-                            )
-                        }
-                    } else {
-                        ForEach(Array(model.posts.enumerated()), id: \.element.id) { index, post in
-                            NavigationLink(value: post) {
-                                PostRow(post: post)
-                            }
-                            .buttonStyle(.plain)
-                            .allowsHitTesting(!isSample)
-                            .task {
-                                if index == model.posts.count - 1 { await model.loadMore(store: store) }
-                            }
-                        }
-                        if model.isLoadingMore {
-                            ProgressView().frame(maxWidth: .infinity)
-                        }
-                    }
-                }
+    private var joined: some View {
+        VStack(spacing: 0) {
+            CommunityTabBar(selection: $tab)
+            switch tab {
+            case .feed: feedTab
+            case .popular: popularTab
+            case .channels: ChannelsTab(isSample: isSample)
+            case .activity: ActivityTab(isSample: isSample)
             }
-            .padding(.horizontal, SDSpace.xl)
-            .padding(.bottom, 96)
-        }
-        .refreshable {
-            if !isSample { await model.reload(store: store, showsLoading: false) }
-        }
-        .task(id: model.filterKey) {
-            if isSample { model.showSample() } else { await model.reload(store: store, showsLoading: true) }
-        }
-        .task {
-            if !isSample { await store.refresh() }
         }
         .overlay(alignment: .bottomTrailing) {
             // 글쓰기: 엄지가 닿는 오른쪽 아래에 항상 떠 있다.
@@ -317,95 +341,86 @@ struct CommunityView: View {
             .padding(.trailing, SDSpace.xl)
             .padding(.bottom, SDSpace.l)
         }
+        .task { if !isSample { await store.refresh() } }
     }
 
-    /// 이번 주 인기 글: 가로로 넘겨 보는 카드
-    private var hotStrip: some View {
-        VStack(alignment: .leading, spacing: SDSpace.s) {
-            HStack(spacing: 6) {
-                Image(systemName: "flame.fill").foregroundStyle(Color(light: 0xF2683C, dark: 0xF58A63))
-                Text("이번 주 인기").font(.sdCardTitle).foregroundStyle(Color.sdText)
-            }
-            .padding(.horizontal, SDSpace.xs)
-            ScrollView(.horizontal, showsIndicators: false) {
+    // MARK: 피드
+
+    private var feedTab: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: SDSpace.l) {
+                if !isSample, let schoolID = store.schoolID, schoolID != profile.school.id {
+                    schoolMismatch
+                }
                 HStack(spacing: SDSpace.s) {
-                    ForEach(Array(model.hot.enumerated()), id: \.element.id) { index, post in
-                        NavigationLink(value: post) {
-                            VStack(alignment: .leading, spacing: SDSpace.s) {
-                                HStack {
-                                    Text("\(index + 1)")
-                                        .font(.sdNumber)
-                                        .foregroundStyle(Color.sdPrimary)
-                                    Spacer()
-                                    SDTag(text: CommunityChannel.title(for: post.channel))
-                                }
-                                Text(post.title)
-                                    .font(.sdSubStrong)
-                                    .foregroundStyle(Color.sdText)
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                                HStack(spacing: SDSpace.m) {
-                                    Label("\(post.like_count)", systemImage: "heart.fill")
-                                    Label("\(post.comment_count)", systemImage: "bubble.right")
-                                }
-                                .font(.sdCaptionStrong)
-                                .monospacedDigit()
-                                .foregroundStyle(Color.sdSubText)
-                            }
-                            .padding(SDSpace.m)
-                            .frame(width: 200, height: 128, alignment: .topLeading)
-                            .sdCard()
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .allowsHitTesting(!isSample)
+                    ForEach(CommunityFeedModel.Scope.allCases) { scope in
+                        SDChip(title: scope.title, isSelected: feed.scope == scope) { feed.scope = scope }
                     }
+                    Spacer()
                 }
-                .padding(.horizontal, SDSpace.xl)
+                .padding(.vertical, -SDSpace.xs)
+
+                if !feed.hot.isEmpty {
+                    HotStrip(posts: feed.hot, isSample: isSample)
+                }
+
+                Text(feed.scope == .school ? "우리 학교 최신 글" : "전체 최신 글")
+                    .font(.sdSection)
+                    .foregroundStyle(Color.sdText)
+                    .padding(.horizontal, SDSpace.xs)
+
+                PostFeedList(model: feed, isSample: isSample, emptyTitle: "아직 글이 없어요", emptyMessage: "첫 번째 글을 남겨 보세요.")
             }
-            .padding(.horizontal, -SDSpace.xl)
+            .padding(.horizontal, SDSpace.xl)
+            .padding(.top, SDSpace.l)
+            .padding(.bottom, 96)
+        }
+        .refreshable { if !isSample { await feed.reload(store: store, showsLoading: false) } }
+        .task(id: feed.filterKey) {
+            if isSample { feed.showSample() } else { await feed.reload(store: store, showsLoading: true) }
         }
     }
 
-    /// 게시판 고르기: 아이콘 타일을 가로로 넘겨 가며 고른다.
-    private var boards: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: SDSpace.xs) {
-                boardButton(id: nil, title: "전체", systemImage: "square.grid.2x2")
-                ForEach(CommunityChannel.all) { channel in
-                    boardButton(id: channel.id, title: channel.title, systemImage: channel.systemImage)
-                }
-            }
-            .padding(.horizontal, SDSpace.l)
-        }
-        .padding(.horizontal, -SDSpace.xl)
-    }
+    // MARK: 인기
 
-    private func boardButton(id: String?, title: String, systemImage: String) -> some View {
-        let isSelected = model.channel == id
-        return Button {
-            model.channel = id
-        } label: {
-            VStack(spacing: 6) {
-                SDIconTile(systemImage: systemImage, size: 52)
-                    .overlay {
-                        if isSelected {
-                            RoundedRectangle(cornerRadius: 52 * 0.3, style: .continuous)
-                                .strokeBorder(Color.sdHero, lineWidth: 2)
-                        }
+    private var popularTab: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: SDSpace.l) {
+                HStack(spacing: SDSpace.s) {
+                    ForEach(CommunityFeedModel.Period.allCases) { period in
+                        SDChip(title: period.title, isSelected: popular.period == period) { popular.period = period }
                     }
-                Text(title)
-                    .font(isSelected ? .sdCaptionStrong : .sdCaption)
-                    .foregroundStyle(isSelected ? Color.sdPrimary : Color.sdSecondaryText)
-                    .lineLimit(1)
+                    Spacer()
+                    Menu {
+                        Picker("범위", selection: $popular.scope) {
+                            ForEach(CommunityFeedModel.Scope.allCases) { Text($0.title).tag($0) }
+                        }
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(popular.scope.title)
+                            Image(systemName: "chevron.down").imageScale(.small)
+                        }
+                        .font(.sdCaptionStrong)
+                        .foregroundStyle(Color.sdSecondaryText)
+                        .frame(minHeight: 44)
+                    }
+                }
+                .padding(.vertical, -SDSpace.xs)
+                Text("추천이 많은 순서예요.")
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
+                    .padding(.horizontal, SDSpace.xs)
+                PostFeedList(model: popular, isSample: isSample, ranked: true,
+                             emptyTitle: "아직 인기 글이 없어요", emptyMessage: "추천을 받은 글이 여기에 모여요.")
             }
-            .frame(width: 68)
-            .frame(minHeight: 84)
-            .contentShape(Rectangle())
+            .padding(.horizontal, SDSpace.xl)
+            .padding(.top, SDSpace.l)
+            .padding(.bottom, 96)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .refreshable { if !isSample { await popular.reload(store: store, showsLoading: false) } }
+        .task(id: popular.filterKey) {
+            if isSample { popular.showSample() } else { await popular.reload(store: store, showsLoading: true) }
+        }
     }
 
     /// 앱에 등록한 학교를 바꿨을 때: 커뮤니티의 "우리 학교"도 바꿀지 묻는다.
@@ -422,7 +437,7 @@ struct CommunityView: View {
                     do {
                         try await store.changeSchool(to: profile.school)
                         schoolError = nil
-                        await model.reload(store: store, showsLoading: false)
+                        await feed.reload(store: store, showsLoading: false)
                     } catch {
                         schoolError = error.localizedDescription
                     }
@@ -493,7 +508,7 @@ struct PostMeta: View {
 }
 
 /// 글 목록의 한 장
-private struct PostRow: View {
+struct PostRow: View {
     let post: CommunityPost
 
     var body: some View {
