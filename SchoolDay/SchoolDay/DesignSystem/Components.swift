@@ -335,6 +335,8 @@ struct SDPeriodBar: View {
 struct SDWeekStrip: View {
     let days: [Date]
     let selected: Date
+    /// 점으로 표시할 날짜(yyyyMMdd). 예) 급식이 등록된 날
+    var marked: Set<String> = []
     let onSelect: (Date) -> Void
 
     var body: some View {
@@ -342,6 +344,7 @@ struct SDWeekStrip: View {
             ForEach(days, id: \.self) { day in
                 let isSelected = SDCalendar.isSameDay(day, selected)
                 let isToday = SDCalendar.isSameDay(day, Date())
+                let isMarked = marked.contains(SDCalendar.ymd(day))
                 Button {
                     onSelect(day)
                 } label: {
@@ -355,8 +358,16 @@ struct SDWeekStrip: View {
                             .foregroundStyle(isSelected ? Color.white : (isToday ? Color.sdPrimary : Color.sdText))
                             .frame(width: 36, height: 36)
                             .background(isSelected ? Color.sdHero : Color.clear, in: Circle())
+                            .overlay {
+                                if isToday && !isSelected {
+                                    Circle().strokeBorder(Color.sdPrimary.opacity(0.5), lineWidth: 1.5)
+                                }
+                            }
+                        Circle()
+                            .fill(isMarked ? Color.sdSubText.opacity(0.7) : Color.clear)
+                            .frame(width: 4, height: 4)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .frame(maxWidth: .infinity, minHeight: 72)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -364,7 +375,7 @@ struct SDWeekStrip: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(.vertical, SDSpace.s)
+        .padding(.vertical, SDSpace.xs)
         .padding(.horizontal, SDSpace.xs)
         .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
@@ -446,7 +457,7 @@ struct DishRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(dish.name)
-                    .font(mark == .favorite ? .sdBodyStrong : .sdBody)
+                    .font(mark == .favorite ? .body.weight(.bold) : .body.weight(.medium))
                     .foregroundStyle(mark == .disliked ? Color.sdSubText : Color.sdText)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)

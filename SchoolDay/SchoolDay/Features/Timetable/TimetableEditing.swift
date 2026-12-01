@@ -178,6 +178,7 @@ struct TimetableShareSheet: View {
     let title: String
     let days: [Date]
     let columns: [[DisplayPeriod]]
+    let settings: PeriodSettings
 
     private enum Export {
         case preparing
@@ -190,7 +191,7 @@ struct TimetableShareSheet: View {
     @State private var attempt = 0
 
     private var card: TimetableShareCard {
-        TimetableShareCard(title: title, days: days, columns: columns)
+        TimetableShareCard(title: title, days: days, columns: columns, settings: settings)
     }
 
     private var hasContent: Bool { columns.contains { !$0.isEmpty } }
@@ -290,39 +291,55 @@ private struct TimetableShareCard: View {
     let title: String
     let days: [Date]
     let columns: [[DisplayPeriod]]
+    let settings: PeriodSettings
 
     private let ink = Color(hex: 0x20242C)
     private let sub = Color(hex: 0x8B929E)
-    private let cellHeight: CGFloat = 46
+    private let brand = Color(hex: 0x3985F7)
+    private let cellHeight: CGFloat = 44
+    private let gap: CGFloat = 4
 
     private var maxPeriod: Int {
         max(columns.flatMap { $0.map(\.period) }.max() ?? 0, 1)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 18, weight: .bold)).foregroundStyle(ink)
-                if let first = days.first {
-                    Text(SDCalendar.weekTitle(startingAt: first)).font(.system(size: 12)).foregroundStyle(sub)
+        VStack(alignment: .leading, spacing: 0) {
+            // 머리글: 학교·반과 주간 범위
+            HStack(alignment: .center, spacing: 10) {
+                RoundedRectangle(cornerRadius: 2).fill(brand).frame(width: 4, height: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(ink).lineLimit(1)
+                    if let first = days.first {
+                        Text("\(SDCalendar.weekTitle(startingAt: first)) 시간표")
+                            .font(.system(size: 12, weight: .medium)).foregroundStyle(sub)
+                    }
                 }
             }
-            HStack(alignment: .top, spacing: 5) {
-                VStack(spacing: 5) {
-                    Color.clear.frame(width: 16, height: 18)
+            .padding(.bottom, 16)
+
+            HStack(alignment: .top, spacing: gap) {
+                // 교시와 시작 시각
+                VStack(spacing: gap) {
+                    Color.clear.frame(width: 30, height: 20)
                     ForEach(1...maxPeriod, id: \.self) { period in
-                        Text("\(period)")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundStyle(sub)
-                            .frame(width: 16, height: cellHeight)
+                        VStack(spacing: 1) {
+                            Text("\(period)")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(ink)
+                            Text(PeriodSettings.clock(settings.range(for: period).start))
+                                .font(.system(size: 8, weight: .medium))
+                                .foregroundStyle(sub)
+                        }
+                        .frame(width: 30, height: cellHeight)
                     }
                 }
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
-                    VStack(spacing: 5) {
+                    VStack(spacing: gap) {
                         Text(SDCalendar.string(day, "E"))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(sub)
-                            .frame(height: 18)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(ink)
+                            .frame(maxWidth: .infinity, minHeight: 20, maxHeight: 20)
                         ForEach(1...maxPeriod, id: \.self) { period in
                             cell(columns.indices.contains(index) ? columns[index].first { $0.period == period } : nil)
                         }
@@ -330,9 +347,13 @@ private struct TimetableShareCard: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            Text("스쿨데이")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color(hex: 0x3985F7))
+
+            HStack {
+                Text("스쿨데이").font(.system(size: 11, weight: .bold)).foregroundStyle(brand)
+                Spacer()
+                Text("수업 시간은 사용자가 설정한 값").font(.system(size: 9)).foregroundStyle(sub)
+            }
+            .padding(.top, 14)
         }
         .padding(18)
         .frame(width: 340)
@@ -348,13 +369,13 @@ private struct TimetableShareCard: View {
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.65)
                 .padding(.horizontal, 3)
                 .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
-                .background(tone.fixedFill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(tone.fixedFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         } else {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color(hex: 0xF4F5F7))
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color(hex: 0xF6F7F9))
                 .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
         }
     }

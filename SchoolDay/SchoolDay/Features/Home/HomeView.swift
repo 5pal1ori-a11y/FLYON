@@ -64,21 +64,22 @@ struct HomeView: View {
     // MARK: 상단
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: SDSpace.m) {
+        VStack(alignment: .leading, spacing: SDSpace.s) {
             HStack(spacing: SDSpace.s) {
                 NavigationLink(value: HomeRoute.schoolInfo) {
-                    HStack(spacing: SDSpace.xs) {
+                    HStack(spacing: SDSpace.s) {
                         Text(profile.school.name)
-                            .font(.sdSubStrong)
+                            .font(.sdCardTitle)
                             .foregroundStyle(Color.sdText)
                             .lineLimit(1)
                         Text(profile.classLabel)
-                            .font(.sdSub)
-                            .foregroundStyle(Color.sdSubText)
+                            .font(.sdCaptionStrong)
+                            .foregroundStyle(Color.sdPrimary)
                             .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.sdSubText)
+                            .padding(.horizontal, SDSpace.s)
+                            .padding(.vertical, 3)
+                            .background(Color.sdPrimarySoft, in: Capsule())
+                            .layoutPriority(1)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -101,9 +102,9 @@ struct HomeView: View {
                 .accessibilityLabel("알림 설정")
             }
 
-            VStack(alignment: .leading, spacing: SDSpace.xs) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(SDCalendar.string(today, "M월 d일 EEEE"))
-                    .font(.sdSub)
+                    .font(.sdSubStrong)
                     .foregroundStyle(Color.sdSubText)
                 Text(greeting)
                     .font(.sdScreenTitle)
@@ -422,7 +423,11 @@ private struct NowBlock: View {
         VStack(alignment: .leading, spacing: SDSpace.xs) {
             Text(eyebrow)
                 .font(.sdCaptionStrong)
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, SDSpace.xs)
+                .background(Color.white.opacity(0.2), in: Capsule())
+                .padding(.bottom, SDSpace.xs)
             HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
                 Text(title)
                     .font(.title.weight(.bold))
@@ -532,7 +537,7 @@ private struct TodayStrip: View {
             HStack(spacing: SDSpace.xs) {
                 Text("\(item.period)교시")
                     .font(.sdMicro)
-                    .foregroundStyle(isCurrent ? Color.white : tone.ink)
+                    .foregroundStyle(isCurrent ? Color.white : (status == .done ? Color.sdSubText : tone.ink))
                 Spacer(minLength: 0)
                 Text(PeriodSettings.clock(settings.range(for: item.period).start))
                     .font(.caption2)
@@ -541,15 +546,17 @@ private struct TodayStrip: View {
             }
             Text(item.subject)
                 .font(.sdSubStrong)
-                .foregroundStyle(isCurrent ? Color.white : Color.sdText)
+                .foregroundStyle(isCurrent ? Color.white : (status == .done ? Color.sdSubText : Color.sdText))
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
         .padding(SDSpace.m)
         .frame(width: 112, height: 76, alignment: .topLeading)
-        .background(isCurrent ? Color.sdHero : tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
-        .opacity(status == .done ? 0.55 : 1)
+        .background(
+            isCurrent ? Color.sdHero : (status == .done ? Color.sdFill : tone.fill),
+            in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityValue(isCurrent ? "수업 중" : (status == .done ? "끝남" : ""))
     }

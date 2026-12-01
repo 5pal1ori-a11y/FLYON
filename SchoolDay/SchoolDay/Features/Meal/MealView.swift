@@ -126,7 +126,10 @@ struct MealView: View {
                             onReset: { model.goToday() }
                         )
                         if app.mealMode == .daily {
-                            SDWeekStrip(days: weekDates, selected: model.selectedDate) { model.selectedDate = $0 }
+                            SDWeekStrip(
+                                days: weekDates, selected: model.selectedDate,
+                                marked: Set(weekDates.filter { model.meal(on: $0) != nil }.map(SDCalendar.ymd))
+                            ) { model.selectedDate = $0 }
                         }
                     }
 
@@ -201,13 +204,49 @@ struct MealView: View {
             MealMenu(meal: meal)
             MealFacts(meal: meal)
         } else {
-            SDCard {
-                SDStateMessage(
-                    systemImage: "fork.knife", title: "등록된 급식 정보가 없어요",
-                    message: SDCalendar.string(model.selectedDate, "M월 d일 EEEE")
-                )
+            emptyDay
+        }
+    }
+
+    /// 급식이 없는 날. 같은 주에 급식이 있는 가장 가까운 날로 바로 갈 수 있게 한다.
+    private var emptyDay: some View {
+        let candidates = weekDates.filter { model.meal(on: $0) != nil }
+        let nearest = candidates.min {
+            abs($0.timeIntervalSince(model.selectedDate)) < abs($1.timeIntervalSince(model.selectedDate))
+        }
+        return VStack(spacing: SDSpace.m) {
+            Image(systemName: "fork.knife")
+                .font(.title2)
+                .foregroundStyle(Color.sdSubText)
+                .frame(width: 64, height: 64)
+                .background(Color.sdFill, in: Circle())
+                .padding(.bottom, SDSpace.xs)
+            Text("등록된 급식 정보가 없어요")
+                .font(.sdCardTitle)
+                .foregroundStyle(Color.sdText)
+            Text(
+                SDCalendar.string(model.selectedDate, "M월 d일 EEEE")
+                    + (nearest == nil ? "\n이번 주에는 등록된 급식이 없어요." : "\n주말·공휴일이거나 아직 등록되지 않았을 수 있어요.")
+            )
+            .font(.sdCaption)
+            .foregroundStyle(Color.sdSubText)
+            .multilineTextAlignment(.center)
+            if let nearest {
+                Button("\(SDCalendar.string(nearest, "M월 d일 EEEE")) 급식 보기") {
+                    model.selectedDate = nearest
+                }
+                .font(.sdSubStrong)
+                .foregroundStyle(Color.sdPrimary)
+                .padding(.horizontal, SDSpace.l)
+                .frame(minHeight: 44)
+                .background(Color.sdPrimarySoft, in: Capsule())
+                .padding(.top, SDSpace.xs)
             }
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, SDSpace.xxl)
+        .padding(.horizontal, SDSpace.l)
+        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
 
     // MARK: 주간

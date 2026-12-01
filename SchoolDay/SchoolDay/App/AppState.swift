@@ -56,6 +56,18 @@ final class AppState {
     /// 스크린샷 모드(디버그 전용)일 때 학교와 시작 화면을 맞춘다. 저장하지는 않는다.
     private func applyScreenshotMode() {
         guard let screen = DebugScreenshot.screen else { return }
+        #if DEBUG
+        // UI 테스트가 서로 영향을 주지 않도록 직접 입력한 데이터를 비우고 시작한다. (-debugResetUserData 1)
+        if UserDefaults.standard.bool(forKey: "debugResetUserData") {
+            timetableEdits = [:]
+            customEvents = []
+            favoriteDishes = []
+            dislikedDishes = []
+            for key in [Key.timetableEdits, Key.customEvents, Key.favoriteDishes, Key.dislikedDishes] {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        #endif
         if DebugScreenshot.isOnboarding {
             profile = nil
             return

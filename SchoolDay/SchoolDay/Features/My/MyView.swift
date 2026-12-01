@@ -138,7 +138,7 @@ struct MyView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .padding(.horizontal, SDSpace.xs)
-                    .frame(width: 60, height: 60)
+                    .frame(width: 64, height: 64)
                     .background(Color.sdHero, in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
@@ -163,7 +163,7 @@ struct MyView: View {
             }
             .buttonStyle(SDSecondaryButtonStyle())
         }
-        .padding(SDSpace.l)
+        .padding(SDSpace.xl)
         .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
 

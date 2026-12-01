@@ -143,7 +143,8 @@ struct TimetableView: View {
                 TimetableShareSheet(
                     title: "\(profile.school.name) \(profile.classLabel)",
                     days: model.days,
-                    columns: model.days.map { app.periods(on: $0, weekEntries: model.weekEntries) }
+                    columns: model.days.map { app.periods(on: $0, weekEntries: model.weekEntries) },
+                    settings: app.periodSettings
                 )
             }
             .confirmationDialog(
@@ -280,6 +281,7 @@ private struct PeriodBlockRow: View {
     let nowMinutes: Int
 
     private var isCurrent: Bool { status == .current }
+    private var isDone: Bool { status == .done }
 
     var body: some View {
         let range = settings.range(for: item.period)
@@ -289,7 +291,7 @@ private struct PeriodBlockRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(PeriodSettings.clock(range.start))
                     .font(.sdSubStrong)
-                    .foregroundStyle(isCurrent ? Color.sdPrimary : Color.sdText)
+                    .foregroundStyle(isCurrent ? Color.sdPrimary : (isDone ? Color.sdSubText : Color.sdText))
                 Text(PeriodSettings.clock(range.end))
                     .font(.sdCaption)
                     .foregroundStyle(Color.sdSubText)
@@ -300,14 +302,14 @@ private struct PeriodBlockRow: View {
             HStack(spacing: SDSpace.m) {
                 Text("\(item.period)")
                     .font(.sdNumber)
-                    .foregroundStyle(isCurrent ? Color.white : tone.ink)
+                    .foregroundStyle(isCurrent ? Color.white : (isDone ? Color.sdSubText : tone.ink))
                     .frame(width: 20)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: SDSpace.xs) {
                         Text(item.subject)
                             .font(.sdBodyStrong)
-                            .foregroundStyle(isCurrent ? Color.white : Color.sdText)
+                            .foregroundStyle(isCurrent ? Color.white : (isDone ? Color.sdSubText : Color.sdText))
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         if item.isEdited {
@@ -335,16 +337,20 @@ private struct PeriodBlockRow: View {
                         .foregroundStyle(.white)
                 } else if status == .next {
                     SDTag(text: "다음", foreground: tone.ink, background: Color.sdSurface.opacity(0.7))
+                } else if isDone {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color.sdSubText.opacity(0.7))
+                        .accessibilityLabel("끝남")
                 }
             }
             .padding(.horizontal, SDSpace.l)
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
             .background(
-                isCurrent ? Color.sdHero : tone.fill,
+                isCurrent ? Color.sdHero : (isDone ? Color.sdFill : tone.fill),
                 in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
             )
         }
-        .opacity(status == .done ? 0.5 : 1)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.period)교시 \(item.subject), \(settings.label(for: item.period))")

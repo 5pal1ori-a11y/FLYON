@@ -15,6 +15,12 @@ struct NEISClient {
     }
 
     static var configuredBaseURL: URL {
+        #if DEBUG
+        // UI 테스트에서 오류 화면을 확인하기 위한 서버 주소 지정 (-debugBaseURL)
+        if let raw = UserDefaults.standard.string(forKey: "debugBaseURL"), let url = URL(string: raw) {
+            return url
+        }
+        #endif
         if let raw = Bundle.main.object(forInfoDictionaryKey: "NEISBaseURL") as? String,
            let url = URL(string: raw.trimmingCharacters(in: .whitespaces)), url.scheme != nil {
             return url

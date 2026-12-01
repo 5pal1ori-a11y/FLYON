@@ -9,6 +9,9 @@ targets:
     type: application
     platform: iOS
     sources: [SchoolDay]
+    scheme:
+      testTargets:
+        - SchoolDayUITests
     info:
       path: SchoolDay/Info.plist
       properties:
@@ -40,3 +43,18 @@ targets:
         # NEIS 인증키는 앱에 넣지 않는다. server/worker.js 프록시(Cloudflare Workers)가 키를 붙여 전달한다.
         # 프록시에 NEIS_KEY 비밀이 등록되기 전에는 요청당 5건까지만 내려온다.
         NEIS_BASE_URL: "https://schoolday-neis.tyopal18.workers.dev/hub"
+
+  # 실제로 화면을 눌러 보는 UI 테스트 (.github/workflows/schoolday-ui-tests.yml)
+  SchoolDayUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SchoolDayUITests]
+    dependencies:
+      - target: SchoolDay
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flight.flyon.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        TEST_TARGET_NAME: SchoolDay

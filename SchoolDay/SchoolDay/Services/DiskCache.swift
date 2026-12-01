@@ -14,7 +14,17 @@ struct DiskCache {
     init(folderName: String = "SchoolData") {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        directory = base.appendingPathComponent(folderName, isDirectory: true)
+        var name = folderName
+        var startsEmpty = false
+        #if DEBUG
+        // UI 테스트에서 서버 주소를 바꿨을 때는 빈 캐시에서 시작해 오류 화면이 보이게 한다.
+        if UserDefaults.standard.string(forKey: "debugBaseURL") != nil {
+            name += "-debug"
+            startsEmpty = true
+        }
+        #endif
+        directory = base.appendingPathComponent(name, isDirectory: true)
+        if startsEmpty { try? FileManager.default.removeItem(at: directory) }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 

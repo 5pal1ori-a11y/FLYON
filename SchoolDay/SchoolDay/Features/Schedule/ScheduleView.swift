@@ -349,6 +349,17 @@ struct AddEventSheet: View {
                     .frame(minHeight: 52)
             }
 
+            // 자주 고르는 날짜는 한 번에
+            HStack(spacing: SDSpace.s) {
+                ForEach(quickDates, id: \.title) { item in
+                    SDChip(title: item.title, isSelected: SDCalendar.isSameDay(item.date, date)) {
+                        date = item.date
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, -SDSpace.s)
+
             HStack(spacing: SDSpace.s) {
                 Capsule().fill(EventKind.personal.color).frame(width: 10, height: 4)
                 Text("내 일정으로 달력에 표시되고, 이 기기에만 저장돼요.")
@@ -357,12 +368,21 @@ struct AddEventSheet: View {
             }
             .padding(.horizontal, SDSpace.xs)
         }
-        .presentationDetents([.fraction(0.55), .large])
+        .presentationDetents([.fraction(0.6), .large])
         .onAppear {
             date = initialDate
             // 스크린샷에서는 키보드가 화면을 가리지 않게 포커스를 주지 않는다.
             isTitleFocused = DebugScreenshot.screen == nil
         }
+    }
+
+    private var quickDates: [(title: String, date: Date)] {
+        let today = SDCalendar.startOfDay(Date())
+        return [
+            ("오늘", today),
+            ("내일", SDCalendar.addDays(1, to: today)),
+            ("다음 주 월요일", SDCalendar.addDays(7, to: SDCalendar.startOfWeek(today))),
+        ]
     }
 
     private func save() {
