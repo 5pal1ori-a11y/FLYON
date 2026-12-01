@@ -98,6 +98,8 @@ def main():
         ]:
             status, _ = call("POST", "/posts", {"channel": "free", "title": "막혀야 하는 글", "body": body}, session=a)
             check(f"{label} 포함 글 → 422", status == 422, str(status))
+        status, data = call("POST", "/posts", {"channel": "school", "title": "학교생활 게시판 점검", "body": "자동 점검이 끝나면 지워져요."}, session=a)
+        check("학교생활 게시판에 글쓰기", status == 200 and data["post"]["channel"] == "school", f"{status} {data}")
         status, _ = call("POST", "/posts", {"channel": "nope", "title": "게시판 오류", "body": "내용"}, session=a)
         check("없는 게시판 → 400", status == 400, str(status))
         status, _ = call("POST", "/posts", {"channel": "free", "title": "a", "body": "내용"}, session=a)
