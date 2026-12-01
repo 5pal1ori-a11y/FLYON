@@ -213,6 +213,12 @@ struct TimetableView: View {
                         isToday: SDCalendar.isSameDay(clock, model.selectedDay), nowMinutes: now
                     )
                     VStack(spacing: SDSpace.s) {
+                        if SDCalendar.isSameDay(clock, model.selectedDay) {
+                            NowBar(
+                                moment: ClassMoment.resolve(periods: periods, settings: app.periodSettings, nowMinutes: now),
+                                settings: app.periodSettings
+                            )
+                        }
                         ForEach(periods) { item in
                             Button {
                                 edit(period: item.period, schoolSubject: schoolSubject(period: item.period))
@@ -355,5 +361,63 @@ private struct PeriodBlockRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(item.period)교시 \(item.subject), \(settings.label(for: item.period))")
         .accessibilityValue(isCurrent ? "수업 중" : "")
+    }
+}
+
+/// 오늘 시간표 위에 붙는 한 줄 요약: 지금 수업의 남은 시간, 또는 다음 수업까지 남은 시간
+private struct NowBar: View {
+    let moment: ClassMoment
+    let settings: PeriodSettings
+
+    var body: some View {
+        switch moment {
+        case .inClass(let current, let minutesLeft, _, let next):
+            bar(
+                title: "지금 \(current.period)교시 · \(current.subject)",
+                detail: next.map { "다음 \($0.period)교시 \($0.subject) \(PeriodSettings.clock(settings.range(for: $0.period).start))" } ?? "오늘 마지막 수업",
+                number: ClassMoment.durationText(minutesLeft), unit: "남음"
+            )
+        case .upcoming(let next, let minutesUntil, let isFirst):
+            bar(
+                title: (isFirst ? "첫 수업 " : "다음 ") + "\(next.period)교시 · \(next.subject)",
+                detail: "\(PeriodSettings.clock(settings.range(for: next.period).start))에 시작해요",
+                number: ClassMoment.durationText(minutesUntil), unit: "뒤"
+            )
+        case .finished:
+            bar(title: "오늘 수업을 모두 마쳤어요", detail: "수고했어요.", number: nil, unit: "")
+        case .noClass:
+            EmptyView()
+        }
+    }
+
+    private func bar(title: String, detail: String, number: String?, unit: String) -> some View {
+        HStack(alignment: .center, spacing: SDSpace.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.sdSubStrong)
+                    .foregroundStyle(Color.sdText)
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.sdCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.sdSecondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: SDSpace.s)
+            if let number {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(number).font(.system(.title3, design: .rounded, weight: .bold)).monospacedDigit()
+                    Text(unit).font(.sdCaptionStrong)
+                }
+                .foregroundStyle(Color.sdPrimary)
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, SDSpace.l)
+        .padding(.vertical, SDSpace.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .padding(.bottom, SDSpace.xs)
+        .accessibilityElement(children: .combine)
     }
 }

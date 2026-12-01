@@ -30,6 +30,14 @@ enum SDIconStyle {
         "magnifyingglass": ("magnifyingglass", SubjectColor.neutral),
         "square.and.pencil": ("square.and.pencil", SubjectColor.palette[0]),
         "hourglass": ("hourglass", SubjectColor.palette[2]),
+        // 커뮤니티 게시판
+        "square.grid.2x2": ("square.grid.2x2.fill", SubjectColor.neutral),
+        "bubble.left": ("bubble.left.fill", SubjectColor.palette[0]),
+        "backpack": ("backpack.fill", SubjectColor.palette[1]),
+        "pencil.and.ruler": ("pencil.and.ruler.fill", SubjectColor.palette[3]),
+        "questionmark.bubble": ("questionmark.bubble.fill", SubjectColor.palette[2]),
+        "person.3": ("person.3.fill", SubjectColor.palette[4]),
+        "shippingbox": ("shippingbox.fill", SubjectColor.palette[5]),
         // 커뮤니티 규칙
         "person.crop.circle.badge.checkmark": ("person.crop.circle.badge.checkmark", SubjectColor.palette[1]),
         "eye.slash": ("eye.slash.fill", SubjectColor.palette[3]),

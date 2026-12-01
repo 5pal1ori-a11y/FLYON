@@ -68,6 +68,13 @@ final class CommunityFeedModel {
         }
     }
 
+    /// 스크린샷 모드(디버그 전용): 예시 글로 목록을 채운다.
+    func showSample() {
+        posts = DebugScreenshot.samplePosts.filter { channel == nil || $0.channel == channel }
+        canLoadMore = false
+        phase = .ready
+    }
+
     func insert(_ post: CommunityPost) {
         posts.insert(post, at: 0)
         phase = .ready
@@ -92,10 +99,15 @@ struct CommunityView: View {
     @State private var isComposing = false
     @State private var schoolError: String?
 
+    /// 스크린샷 모드(디버그 전용)에서 예시 글로 목록 화면을 보여 준다.
+    private var isSample: Bool { DebugScreenshot.screen == "community-feed" }
+
     var body: some View {
         NavigationStack {
             Group {
-                if !CommunityAPI.isConfigured {
+                if isSample {
+                    feed
+                } else if !CommunityAPI.isConfigured {
                     unavailable
                 } else if store.isJoined {
                     feed
@@ -112,18 +124,6 @@ struct CommunityView: View {
                     onRemove: { model.remove(id: $0) },
                     onBlock: { Task { await model.reload(store: store, showsLoading: false) } }
                 )
-            }
-            .toolbar {
-                if CommunityAPI.isConfigured, store.isJoined {
-                    ToolbarItem(placement: .primaryAction) {
-                        Button {
-                            isComposing = true
-                        } label: {
-                            Image(systemName: "square.and.pencil")
-                        }
-                        .accessibilityLabel("글쓰기")
-                    }
-                }
             }
             .sheet(isPresented: $isJoining) {
                 CommunityJoinSheet(school: profile.school)
@@ -220,20 +220,18 @@ struct CommunityView: View {
                 }
                 .pickerStyle(.segmented)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: SDSpace.s) {
-                        ForEach(CommunityFeedModel.Sort.allCases) { sort in
-                            SDChip(title: sort.title, isSelected: model.sort == sort) { model.sort = sort }
-                        }
-                        Rectangle().fill(Color.sdSeparator).frame(width: 1, height: 20)
-                        SDChip(title: "모든 게시판", isSelected: model.channel == nil) { model.channel = nil }
-                        ForEach(CommunityChannel.all) { channel in
-                            SDChip(title: channel.title, isSelected: model.channel == channel.id) { model.channel = channel.id }
-                        }
+                boards
+
+                HStack(spacing: SDSpace.s) {
+                    Text(model.channel.map { CommunityChannel.title(for: $0) } ?? "전체 글")
+                        .font(.sdSection)
+                        .foregroundStyle(Color.sdText)
+                    Spacer()
+                    ForEach(CommunityFeedModel.Sort.allCases) { sort in
+                        SDChip(title: sort.title, isSelected: model.sort == sort) { model.sort = sort }
                     }
-                    .padding(.horizontal, SDSpace.xl)
                 }
-                .padding(.horizontal, -SDSpace.xl)
+                .padding(.horizontal, SDSpace.xs)
                 .padding(.vertical, -SDSpace.xs)
 
                 switch model.phase {
@@ -258,23 +256,16 @@ struct CommunityView: View {
                             )
                         }
                     } else {
-                        VStack(spacing: 0) {
-                            ForEach(Array(model.posts.enumerated()), id: \.element.id) { index, post in
-                                NavigationLink(value: post) {
-                                    PostRow(post: post)
-                                }
-                                .buttonStyle(.plain)
-                                .task {
-                                    if index == model.posts.count - 1 { await model.loadMore(store: store) }
-                                }
-                                if index < model.posts.count - 1 {
-                                    SDMenuDivider(inset: 0)
-                                }
+                        ForEach(Array(model.posts.enumerated()), id: \.element.id) { index, post in
+                            NavigationLink(value: post) {
+                                PostRow(post: post)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isSample)
+                            .task {
+                                if index == model.posts.count - 1 { await model.loadMore(store: store) }
                             }
                         }
-                        .padding(.horizontal, SDSpace.l)
-                        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
-
                         if model.isLoadingMore {
                             ProgressView().frame(maxWidth: .infinity)
                         }
@@ -282,13 +273,74 @@ struct CommunityView: View {
                 }
             }
             .padding(.horizontal, SDSpace.xl)
-            .padding(.bottom, SDSpace.xxl)
+            .padding(.bottom, 96)
         }
-        .refreshable { await model.reload(store: store, showsLoading: false) }
+        .refreshable {
+            if !isSample { await model.reload(store: store, showsLoading: false) }
+        }
         .task(id: model.filterKey) {
-            await model.reload(store: store, showsLoading: true)
+            if isSample { model.showSample() } else { await model.reload(store: store, showsLoading: true) }
         }
-        .task { await store.refresh() }
+        .task {
+            if !isSample { await store.refresh() }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            // 글쓰기: 엄지가 닿는 오른쪽 아래에 항상 떠 있다.
+            Button {
+                isComposing = true
+            } label: {
+                Label("글쓰기", systemImage: "pencil")
+                    .font(.sdSubStrong)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, SDSpace.xl)
+                    .frame(height: 52)
+                    .background(Color.sdHero, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(isSample)
+            .padding(.trailing, SDSpace.xl)
+            .padding(.bottom, SDSpace.l)
+        }
+    }
+
+    /// 게시판 고르기: 아이콘 타일을 가로로 넘겨 가며 고른다.
+    private var boards: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: SDSpace.xs) {
+                boardButton(id: nil, title: "전체", systemImage: "square.grid.2x2")
+                ForEach(CommunityChannel.all) { channel in
+                    boardButton(id: channel.id, title: channel.title, systemImage: channel.systemImage)
+                }
+            }
+            .padding(.horizontal, SDSpace.l)
+        }
+        .padding(.horizontal, -SDSpace.xl)
+    }
+
+    private func boardButton(id: String?, title: String, systemImage: String) -> some View {
+        let isSelected = model.channel == id
+        return Button {
+            model.channel = id
+        } label: {
+            VStack(spacing: 6) {
+                SDIconTile(systemImage: systemImage, size: 52)
+                    .overlay {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 52 * 0.3, style: .continuous)
+                                .strokeBorder(Color.sdHero, lineWidth: 2)
+                        }
+                    }
+                Text(title)
+                    .font(isSelected ? .sdCaptionStrong : .sdCaption)
+                    .foregroundStyle(isSelected ? Color.sdPrimary : Color.sdSecondaryText)
+                    .lineLimit(1)
+            }
+            .frame(width: 68)
+            .frame(minHeight: 84)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     /// 앱에 등록한 학교를 바꿨을 때: 커뮤니티의 "우리 학교"도 바꿀지 묻는다.
@@ -322,51 +374,84 @@ struct CommunityView: View {
     }
 }
 
-/// 글쓴이 줄: 게시판 · 닉네임 · 학교급 · 시간
+/// 글쓴이 표식: 학교급 첫 글자를 넣은 파스텔 원 (사진·실명을 쓰지 않는다)
+struct AuthorBadge: View {
+    let level: String
+    var size: CGFloat = 36
+
+    private var tone: SDTone {
+        switch level {
+        case "초등": return SubjectColor.palette[1]
+        case "중등": return SubjectColor.palette[2]
+        case "고등": return SubjectColor.palette[0]
+        default: return SubjectColor.neutral
+        }
+    }
+
+    var body: some View {
+        Text(level.isEmpty ? "?" : String(level.prefix(1)))
+            .font(.system(size: size * 0.42, weight: .bold))
+            .foregroundStyle(tone.ink)
+            .frame(width: size, height: size)
+            .background(tone.fill, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+/// 글쓴이 줄: 닉네임 · 학교급 · 시간
 struct PostMeta: View {
-    let channel: String?
     let nickname: String
     let level: String
     let createdAt: String
     var isAuthor = false
+    var badgeSize: CGFloat = 36
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let channel {
-                SDTag(text: CommunityChannel.title(for: channel), foreground: .sdPrimary, background: .sdPrimarySoft)
+        HStack(spacing: SDSpace.s) {
+            AuthorBadge(level: level, size: badgeSize)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(nickname)
+                        .font(.sdCaptionStrong)
+                        .foregroundStyle(Color.sdText)
+                        .lineLimit(1)
+                    if isAuthor { SDTag(text: "글쓴이", foreground: .sdPrimary, background: .sdPrimarySoft) }
+                }
+                Text([level.isEmpty ? "" : "\(level)학생", CommunityTime.relative(createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(Color.sdSubText)
+                    .lineLimit(1)
             }
-            Text(nickname)
-                .font(.sdCaptionStrong)
-                .foregroundStyle(Color.sdSecondaryText)
-                .lineLimit(1)
-            if isAuthor {
-                SDTag(text: "글쓴이")
-            }
-            Text([level, CommunityTime.relative(createdAt)].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.sdCaption)
-                .foregroundStyle(Color.sdSubText)
-                .lineLimit(1)
             Spacer(minLength: 0)
         }
     }
 }
 
+/// 글 목록의 한 장
 private struct PostRow: View {
     let post: CommunityPost
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SDSpace.s) {
-            PostMeta(channel: post.channel, nickname: post.nickname, level: post.level, createdAt: post.created_at)
-            Text(post.title)
-                .font(.sdBodyStrong)
-                .foregroundStyle(Color.sdText)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            Text(post.body)
-                .font(.sdSub)
-                .foregroundStyle(Color.sdSecondaryText)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            HStack(alignment: .top) {
+                PostMeta(nickname: post.nickname, level: post.level, createdAt: post.created_at)
+                SDTag(
+                    text: CommunityChannel.title(for: post.channel),
+                    foreground: .sdSecondaryText, background: .sdFill
+                )
+            }
+            VStack(alignment: .leading, spacing: SDSpace.xs) {
+                Text(post.title)
+                    .font(.sdBodyStrong)
+                    .foregroundStyle(Color.sdText)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(post.body)
+                    .font(.sdSub)
+                    .foregroundStyle(Color.sdSecondaryText)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
             HStack(spacing: SDSpace.l) {
                 Label("\(post.like_count)", systemImage: post.liked ? "heart.fill" : "heart")
                     .foregroundStyle(post.liked ? Color.sdPrimary : Color.sdSubText)
@@ -374,13 +459,17 @@ private struct PostRow: View {
                 Label("\(post.comment_count)", systemImage: "bubble.right")
                     .foregroundStyle(Color.sdSubText)
                     .accessibilityLabel("댓글 \(post.comment_count)")
+                if post.mine {
+                    Spacer()
+                    Text("내 글").font(.sdMicro).foregroundStyle(Color.sdSubText)
+                }
             }
-            .font(.sdCaption)
+            .font(.sdCaptionStrong)
             .monospacedDigit()
-            .padding(.top, 2)
         }
-        .padding(.vertical, SDSpace.l)
+        .padding(SDSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
         .contentShape(Rectangle())
     }
 }

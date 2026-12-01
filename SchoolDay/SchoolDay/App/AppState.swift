@@ -81,7 +81,7 @@ final class AppState {
             selectedTab = .meal
             mealMode = .weekly
         case "my": selectedTab = .my
-        case "community": selectedTab = .community
+        case "community", "community-feed": selectedTab = .community
         case "schedule", "schedule-add": homePath = [.schedule]
         case "notifications": homePath = [.notifications]
         case "school-info": homePath = [.schoolInfo]

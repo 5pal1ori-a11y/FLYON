@@ -229,7 +229,7 @@ struct PeriodSettingsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.sdBackground)
+        .background(Color.sdGrouped)
         .navigationTitle("수업 시간 설정")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -293,7 +293,7 @@ struct SchoolInfoView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.sdBackground)
+        .background(Color.sdGrouped)
         .navigationTitle("학교 정보")
         .navigationBarTitleDisplayMode(.inline)
     }

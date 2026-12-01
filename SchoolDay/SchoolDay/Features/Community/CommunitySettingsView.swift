@@ -60,7 +60,7 @@ struct CommunitySettingsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.sdBackground)
+        .background(Color.sdGrouped)
         .navigationTitle("커뮤니티")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: store.isJoined) { await loadBlocks() }

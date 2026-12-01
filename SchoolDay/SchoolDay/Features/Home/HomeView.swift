@@ -12,8 +12,10 @@ struct HomeView: View {
     let profile: StudentProfile
 
     @Environment(AppState.self) private var app
+    @Environment(CommunityStore.self) private var community
     @Environment(\.scenePhase) private var scenePhase
     @State private var model = HomeViewModel()
+    @State private var hotPosts: [CommunityPost] = []
     @State private var today = Date()
     @State private var retryCount = 0
 
@@ -30,9 +32,11 @@ struct HomeView: View {
                         if model.isStale { SDNotice(kind: .stale) }
                         if model.isTruncated { SDNotice(kind: .truncated) }
                         timetableSection
+                        glance
                     }
                     mealSection
                     scheduleSection
+                    if CommunityAPI.isConfigured { communitySection }
                     shortcuts
                 }
                 .padding(.horizontal, SDSpace.xl)
@@ -46,6 +50,9 @@ struct HomeView: View {
             }
             .task(id: reloadKey) {
                 await model.load(profile: profile, repository: app.repository, today: today, force: false)
+            }
+            .task(id: "\(community.session ?? "")|\(SDCalendar.ymd(today))") {
+                await loadHotPosts()
             }
             .onChange(of: scenePhase) { _, phase in
                 // 앱으로 돌아왔을 때 날짜가 바뀌었으면 오늘 정보를 다시 불러온다.
@@ -171,6 +178,53 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    // MARK: 오늘 한눈에 (수업 · 급식 · 일정 요약)
+
+    private var glance: some View {
+        let periods = app.periods(on: today, weekEntries: model.timetable.value ?? [])
+        let lastEnd = periods.map { app.periodSettings.range(for: $0.period).end }.max()
+        let meal = todayMeal
+        let kcal = meal?.calories?.split(separator: " ").first.flatMap { Double($0) }
+        let ymd = SDCalendar.ymd(today)
+        let next = EventGroup.make(from: (model.events.value ?? []) + app.customEvents).first { $0.endDate >= ymd }
+
+        return HStack(spacing: SDSpace.s) {
+            Button {
+                app.open(.timetable)
+            } label: {
+                GlanceTile(
+                    tone: SubjectColor.palette[0], label: "오늘 수업",
+                    value: periods.isEmpty ? "없음" : "\(periods.count)교시",
+                    caption: lastEnd.map { "\(PeriodSettings.clock($0)) 끝" } ?? "쉬는 날"
+                )
+            }
+            Button {
+                app.mealMode = .daily
+                app.open(.meal)
+            } label: {
+                GlanceTile(
+                    tone: SubjectColor.palette[2], label: "급식",
+                    value: kcal.map { "\(Int($0.rounded()))" } ?? (meal == nil ? "없음" : meal?.displayTypeName ?? ""),
+                    caption: kcal == nil ? (meal == nil ? "등록 전" : "칼로리 정보 없음") : "kcal · \(meal?.displayTypeName ?? "")"
+                )
+            }
+            NavigationLink(value: HomeRoute.schedule) {
+                GlanceTile(
+                    tone: SubjectColor.palette[3], label: "다음 일정",
+                    value: next.map { Self.ddayText($0, today: today) } ?? "없음",
+                    caption: next?.first.name ?? "이번 달 일정 없음"
+                )
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private static func ddayText(_ group: EventGroup, today: Date) -> String {
+        guard let start = SDCalendar.date(fromYMD: group.first.date) else { return "-" }
+        let days = SDCalendar.calendar.dateComponents([.day], from: SDCalendar.startOfDay(today), to: start).day ?? 0
+        return days <= 0 ? "오늘" : "D-\(days)"
     }
 
     // MARK: ③ 오늘의 급식
@@ -315,6 +369,99 @@ struct HomeView: View {
         }
     }
 
+    // MARK: 커뮤니티 (가입했으면 인기 글, 아니면 소개)
+
+    private var communitySection: some View {
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            SDSectionHeader(title: "커뮤니티", detail: hotPosts.isEmpty ? nil : "이번 주 인기 글") {
+                Button {
+                    app.open(.community)
+                } label: {
+                    SDMoreLabel(title: "더 보기")
+                }
+                .buttonStyle(.plain)
+            }
+
+            if hotPosts.isEmpty {
+                Button {
+                    app.open(.community)
+                } label: {
+                    HStack(spacing: SDSpace.m) {
+                        SDIconTile(systemImage: "bubble.left.and.bubble.right", size: 48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(community.isJoined ? "아직 인기 글이 없어요" : "전국 친구들과 이야기해 보세요")
+                                .font(.sdBodyStrong)
+                                .foregroundStyle(Color.sdText)
+                            Text(community.isJoined ? "첫 글을 남겨 보세요." : "학교생활, 공부·시험, 동아리 이야기를 나눠요.")
+                                .font(.sdCaption)
+                                .foregroundStyle(Color.sdSubText)
+                        }
+                        Spacer(minLength: SDSpace.s)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.sdSubText.opacity(0.6))
+                    }
+                    .padding(SDSpace.l)
+                    .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(hotPosts.enumerated()), id: \.element.id) { index, post in
+                        Button {
+                            app.open(.community)
+                        } label: {
+                            HStack(spacing: SDSpace.m) {
+                                Text("\(index + 1)")
+                                    .font(.sdNumber)
+                                    .foregroundStyle(Color.sdPrimary)
+                                    .frame(width: 18)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(post.title)
+                                        .font(.sdBodyStrong)
+                                        .foregroundStyle(Color.sdText)
+                                        .lineLimit(1)
+                                    Text("\(CommunityChannel.title(for: post.channel)) · 추천 \(post.like_count) · 댓글 \(post.comment_count)")
+                                        .font(.sdCaption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(Color.sdSubText)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, SDSpace.m)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if index < hotPosts.count - 1 { SDMenuDivider(inset: 30) }
+                    }
+                }
+                .padding(.horizontal, SDSpace.l)
+                .padding(.vertical, SDSpace.xs)
+                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            }
+        }
+    }
+
+    private func loadHotPosts() async {
+        if DebugScreenshot.screen != nil, !community.isJoined {
+            hotPosts = Array(DebugScreenshot.samplePosts.prefix(3))
+            return
+        }
+        guard CommunityAPI.isConfigured, let token = community.session else {
+            hotPosts = []
+            return
+        }
+        do {
+            let response: PostsResponse = try await CommunityAPI.request(
+                "GET", "/posts", query: ["scope": "all", "sort": "popular"], token: token
+            )
+            hotPosts = Array(response.posts.prefix(3))
+        } catch {
+            community.handle(error)
+        }
+    }
+
     // MARK: ⑤ 바로가기
 
     private var shortcuts: some View {
@@ -338,8 +485,6 @@ struct HomeView: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(.vertical, SDSpace.l)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
 }
 
@@ -555,6 +700,39 @@ private struct TodayStrip: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityValue(isCurrent ? "수업 중" : (status == .done ? "끝남" : ""))
+    }
+}
+
+// MARK: - 오늘 한눈에 타일
+
+private struct GlanceTile: View {
+    let tone: SDTone
+    let label: String
+    let value: String
+    let caption: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.sdMicro)
+                .foregroundStyle(tone.ink)
+            Text(value)
+                .font(.system(.title3, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(Color.sdText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(caption)
+                .font(.caption2)
+                .foregroundStyle(Color.sdSecondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(SDSpace.m)
+        .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
+        .background(tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

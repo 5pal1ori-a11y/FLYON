@@ -51,7 +51,7 @@ struct NotificationSettingsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(Color.sdBackground)
+        .background(Color.sdGrouped)
         .tint(Color.sdPrimary)
         .navigationTitle("알림 설정")
         .navigationBarTitleDisplayMode(.inline)

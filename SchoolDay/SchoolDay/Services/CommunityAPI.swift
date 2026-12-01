@@ -31,13 +31,15 @@ struct CommunityComment: Decodable, Identifiable, Hashable {
 struct CommunityChannel: Identifiable, Hashable {
     let id: String
     let title: String
+    let systemImage: String
 
     static let all: [CommunityChannel] = [
-        .init(id: "free", title: "자유"),
-        .init(id: "question", title: "질문"),
-        .init(id: "study", title: "공부"),
-        .init(id: "club", title: "동아리"),
-        .init(id: "lost", title: "분실물"),
+        .init(id: "free", title: "자유", systemImage: "bubble.left"),
+        .init(id: "school", title: "학교생활", systemImage: "backpack"),
+        .init(id: "study", title: "공부·시험", systemImage: "pencil.and.ruler"),
+        .init(id: "question", title: "질문", systemImage: "questionmark.bubble"),
+        .init(id: "club", title: "동아리", systemImage: "person.3"),
+        .init(id: "lost", title: "분실물", systemImage: "shippingbox"),
     ]
 
     static func title(for id: String) -> String { all.first { $0.id == id }?.title ?? id }

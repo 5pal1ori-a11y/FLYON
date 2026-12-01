@@ -126,7 +126,7 @@ struct PostDetailView: View {
 
     private var article: some View {
         VStack(alignment: .leading, spacing: SDSpace.m) {
-            PostMeta(channel: nil, nickname: post.nickname, level: post.level, createdAt: post.created_at)
+            PostMeta(nickname: post.nickname, level: post.level, createdAt: post.created_at, badgeSize: 40)
             Text(post.title)
                 .font(.title3.weight(.bold))
                 .foregroundStyle(Color.sdText)
@@ -195,8 +195,8 @@ struct PostDetailView: View {
         HStack(alignment: .top, spacing: SDSpace.s) {
             VStack(alignment: .leading, spacing: 6) {
                 PostMeta(
-                    channel: nil, nickname: comment.nickname, level: comment.level ?? "",
-                    createdAt: comment.created_at, isAuthor: comment.is_author
+                    nickname: comment.nickname, level: comment.level ?? "",
+                    createdAt: comment.created_at, isAuthor: comment.is_author, badgeSize: 30
                 )
                 Text(comment.body)
                     .font(.sdBody)

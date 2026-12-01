@@ -81,6 +81,7 @@ jobs:
           shoot 14-school-info school-info
           shoot 15-my my
           shoot 16-community community
+          shoot 17-community-feed community-feed
           MODE=dark
           xcrun simctl ui "$UDID" appearance dark
           shoot 01-home home
@@ -92,6 +93,7 @@ jobs:
           shoot 07-timetable-edit timetable-edit
           shoot 08-home-bottom home-bottom
           shoot 09-community community
+          shoot 10-community-feed community-feed
           ls -la shots
 
       - name: Push screenshots to schoolday-screenshots branch

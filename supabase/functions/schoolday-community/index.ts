@@ -31,7 +31,7 @@ const AUDIENCES = (Deno.env.get("SCHOOLDAY_BUNDLE_IDS") ?? "com.flight.flyon").s
 // 배포 직후 자동 점검에서만 쓰는 임시 키. 비어 있으면(평소) 테스트 가입은 꺼져 있다.
 const TEST_KEY = Deno.env.get("SCHOOLDAY_TEST_KEY") ?? "";
 
-const CHANNELS = ["free", "question", "study", "club", "lost"];
+const CHANNELS = ["free", "school", "study", "question", "club", "lost"];
 const REASONS = ["abuse", "bullying", "privacy", "sexual", "spam", "other"];
 const LEVELS = ["초등", "중등", "고등"];
 const NICK = /^[가-힣A-Za-z0-9_]{2,10}$/u;
