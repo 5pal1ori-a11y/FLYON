@@ -67,7 +67,7 @@ struct MainTabView: View {
                 .tag(AppTab.home)
 
             TimetableView(profile: profile)
-                .tabItem { Label("시간표", systemImage: "calendar.day.timeline.left") }
+                .tabItem { Label("시간표", systemImage: "rectangle.grid.1x2.fill") }
                 .tag(AppTab.timetable)
 
             MealView(profile: profile)

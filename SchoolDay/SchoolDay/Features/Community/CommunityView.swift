@@ -195,11 +195,7 @@ struct CommunityView: View {
 
     private func rule(_ systemImage: String, _ text: String) -> some View {
         HStack(alignment: .center, spacing: SDSpace.m) {
-            Image(systemName: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.sdPrimary)
-                .frame(width: 32, height: 32)
-                .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.chip, style: .continuous))
+            SDIconTile(systemImage: systemImage, size: 36)
             Text(text)
                 .font(.sdSub)
                 .foregroundStyle(Color.sdText)

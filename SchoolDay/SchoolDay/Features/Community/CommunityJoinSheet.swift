@@ -135,11 +135,7 @@ struct CommunityJoinSheet: View {
 
     private func underAge(until date: Date) -> some View {
         VStack(spacing: SDSpace.m) {
-            Image(systemName: "hourglass")
-                .font(.title2)
-                .foregroundStyle(Color.sdPrimary)
-                .frame(width: 64, height: 64)
-                .background(Color.sdPrimarySoft, in: Circle())
+            SDIconTile(systemImage: "hourglass", size: 64, shape: .circle)
             Text("커뮤니티는 만 14세부터 쓸 수 있어요")
                 .font(.sdCardTitle)
                 .foregroundStyle(Color.sdText)

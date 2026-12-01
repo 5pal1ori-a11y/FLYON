@@ -107,11 +107,7 @@ private struct WelcomeView: View {
 
     private func feature(_ systemImage: String, _ text: String) -> some View {
         HStack(spacing: SDSpace.m) {
-            Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color.sdPrimary)
-                .frame(width: 40, height: 40)
-                .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+            SDIconTile(systemImage: systemImage, size: 44)
             Text(text)
                 .font(.sdBody)
                 .foregroundStyle(Color.sdSecondaryText)
@@ -129,11 +125,8 @@ private struct SetupDoneView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(Color.sdPrimary)
+            SDIconTile(systemImage: "checkmark.circle.fill", size: 64, shape: .circle)
                 .padding(.bottom, SDSpace.xxl)
-                .accessibilityHidden(true)
 
             Text("등록을 마쳤어요")
                 .font(.largeTitle.weight(.bold))

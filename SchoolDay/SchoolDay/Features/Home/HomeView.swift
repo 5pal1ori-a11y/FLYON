@@ -479,11 +479,7 @@ private struct NowBlock: View {
 
     private func plain(systemImage: String, title: String, message: String) -> some View {
         HStack(spacing: SDSpace.l) {
-            Image(systemName: systemImage)
-                .font(.title2)
-                .foregroundStyle(Color.sdPrimary)
-                .frame(width: 48, height: 48)
-                .background(Color.sdPrimarySoft, in: Circle())
+            SDIconTile(systemImage: systemImage, size: 52, shape: .circle)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.sdCardTitle).foregroundStyle(Color.sdText)
                 Text(message).font(.sdCaption).foregroundStyle(Color.sdSubText)
@@ -570,17 +566,14 @@ private struct ShortcutLabel: View {
 
     var body: some View {
         VStack(spacing: SDSpace.s) {
-            Image(systemName: systemImage)
-                .font(.title3.weight(.medium))
-                .foregroundStyle(Color.sdPrimary)
-                .frame(height: 28)
+            SDIconTile(systemImage: systemImage, size: 48)
             Text(title)
                 .font(.sdCaptionStrong)
                 .foregroundStyle(Color.sdSecondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, minHeight: 60)
+        .frame(maxWidth: .infinity, minHeight: 76)
         .contentShape(Rectangle())
     }
 }

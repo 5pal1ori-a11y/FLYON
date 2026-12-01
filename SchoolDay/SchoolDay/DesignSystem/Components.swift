@@ -150,9 +150,7 @@ struct SDStateMessage: View {
 
     var body: some View {
         VStack(spacing: SDSpace.s) {
-            Image(systemName: systemImage)
-                .font(.title2)
-                .foregroundStyle(Color.sdSubText)
+            SDIconTile(systemImage: systemImage, size: 52, shape: .circle)
                 .padding(.bottom, SDSpace.xs)
             Text(title).font(.sdSubStrong).foregroundStyle(Color.sdText)
             if let message {
@@ -658,11 +656,7 @@ struct SDMenuRow: View {
 
     var body: some View {
         HStack(spacing: SDSpace.m) {
-            Image(systemName: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.sdSecondaryText)
-                .frame(width: 32, height: 32)
-                .background(Color.sdFill, in: RoundedRectangle(cornerRadius: SDRadius.chip, style: .continuous))
+            SDIconTile(systemImage: systemImage, size: 32)
             Text(title)
                 .font(.sdBody)
                 .foregroundStyle(Color.sdText)

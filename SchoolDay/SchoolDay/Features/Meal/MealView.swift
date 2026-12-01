@@ -215,11 +215,7 @@ struct MealView: View {
             abs($0.timeIntervalSince(model.selectedDate)) < abs($1.timeIntervalSince(model.selectedDate))
         }
         return VStack(spacing: SDSpace.m) {
-            Image(systemName: "fork.knife")
-                .font(.title2)
-                .foregroundStyle(Color.sdSubText)
-                .frame(width: 64, height: 64)
-                .background(Color.sdFill, in: Circle())
+            SDIconTile(systemImage: "fork.knife", size: 64, shape: .circle)
                 .padding(.bottom, SDSpace.xs)
             Text("등록된 급식 정보가 없어요")
                 .font(.sdCardTitle)
