@@ -81,6 +81,10 @@ docs/LEGAL.md     출시 전 법적 점검 사항
 
 **Phase 2** — 시간표 직접 수정(과목·메모·색, 교시 추가, 초기화)과 공유 이미지, 급식 좋아하는/싫어하는 메뉴 표시와 공유, 일정 직접 등록·삭제, 로컬 알림(아침 시간표·급식·내 일정, 저녁 내일 시간표·시험·행사), 딥링크(`schoolday://home|timetable|meal|schedule|my`).
 
+**커뮤니티 (전국 공개)** — 만 14세 이상이 Apple 로그인으로 가입해 글·댓글·추천을 쓰는 게시판. 글에는 닉네임과 학교급만 보이고 "우리 학교" 필터가 있다. 신고(서로 다른 3명 누적 시 자동 숨김), 차단, 욕설·링크·전화번호 차단, 탈퇴 시 전체 삭제.
+서버는 `supabase/functions/schoolday-community`와 `supabase/migrations/*_schoolday_community.sql`(FLYON과 같은 Supabase 프로젝트, `schoolday_` 접두사)이고, `main`에 올리면 `deploy-backend` 워크플로가 배포한 뒤 `server/community_test.py`로 실제 서버에서 가입·글·신고·차단·탈퇴를 점검한다.
+운영 전에 해야 할 일은 `docs/LEGAL.md` 2번에 있다.
+
 **아직 없는 것** — 홈 화면 위젯, 급식 만족도 평가, 앱 테마, 학교생활 통계. 위젯은 앱과 데이터를 나누려면 App Group과 위젯 전용 번들 ID·프로파일이 필요해 다음 단계로 미뤘다. 동작하지 않는 버튼을 두지 않기 위해 해당 메뉴는 화면에서 뺐다.
 
 ## 빌드 · 배포 (이 저장소)
