@@ -47,6 +47,33 @@ jobs:
             | grep -E "Test Case|error:|failed|passed|XCTAssert|Executed|\*\* TEST" || true
           grep -q "TEST SUCCEEDED" "$RUNNER_TEMP/test.log"
 
+      - name: Print crash reports
+        if: failure()
+        run: |
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do
+            echo "=== $f"
+            python3 - "$f" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1]).read()
+          head, _, body = raw.partition("\n")
+          try:
+              d = json.loads(body)
+          except Exception:
+              print(raw[:6000]); sys.exit()
+          print("exception:", d.get("exception"))
+          print("termination:", d.get("termination"))
+          for a in d.get("asi", {}).values():
+              print("asi:", a)
+          threads = d.get("threads", [])
+          images = d.get("usedImages", [])
+          for t in threads:
+              if t.get("triggered"):
+                  for fr in t.get("frames", [])[:40]:
+                      img = images[fr.get("imageIndex", 0)].get("name", "?") if images else "?"
+                      print(img, fr.get("symbol", ""), fr.get("symbolLocation", ""), fr.get("sourceFile", ""), fr.get("sourceLine", ""))
+          PY
+          done
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
