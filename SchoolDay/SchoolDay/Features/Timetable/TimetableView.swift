@@ -71,6 +71,8 @@ struct TimetableView: View {
     @State private var editTarget: PeriodEditTarget?
     @State private var isSharing = false
     @State private var isConfirmingReset = false
+    /// false: 하루 목록, true: 일주일 표
+    @State private var showsWeek = false
 
     private var reloadKey: String {
         "\(profile.cacheKey)|\(app.refreshToken)|\(SDCalendar.ymd(model.weekStart))|\(retryCount)"
@@ -80,6 +82,12 @@ struct TimetableView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: SDSpace.l) {
+                    Picker("보기", selection: $showsWeek) {
+                        Text("하루").tag(false)
+                        Text("일주일").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+
                     VStack(spacing: SDSpace.s) {
                         SDPeriodBar(
                             title: SDCalendar.weekTitle(startingAt: model.weekStart),
@@ -88,11 +96,17 @@ struct TimetableView: View {
                             onNext: { model.moveWeek(by: 1) },
                             onReset: { model.resetToToday() }
                         )
-                        SDWeekStrip(days: model.days, selected: model.selectedDay) { model.selectedDay = $0 }
+                        if !showsWeek {
+                            SDWeekStrip(days: model.days, selected: model.selectedDay) { model.selectedDay = $0 }
+                        }
                     }
                     if model.isStale { SDNotice(kind: .stale) }
                     if model.isTruncated { SDNotice(kind: .truncated) }
-                    dayContent
+                    if showsWeek {
+                        weekContent
+                    } else {
+                        dayContent
+                    }
                 }
                 .padding(.horizontal, SDSpace.xl)
                 .padding(.bottom, SDSpace.xxl)
@@ -125,6 +139,9 @@ struct TimetableView: View {
                     }
                     .accessibilityLabel("시간표 메뉴")
                 }
+            }
+            .onAppear {
+                if DebugScreenshot.screen == "timetable-week" { showsWeek = true }
             }
             .task {
                 // 스크린샷 모드(디버그 전용): 데이터를 받은 뒤 수정·공유 화면을 연다.
@@ -258,6 +275,123 @@ struct TimetableView: View {
                     .padding(.top, SDSpace.s)
             }
         }
+    }
+
+    // MARK: 일주일 표
+
+    @ViewBuilder
+    private var weekContent: some View {
+        switch model.state {
+        case .loading:
+            SDCard { SDLoading() }
+        case .failed(let message):
+            SDCard {
+                SDStateMessage(
+                    systemImage: "exclamationmark.triangle", title: "시간표를 불러오지 못했어요",
+                    message: message, retry: { retryCount += 1 }
+                )
+            }
+        case .loaded:
+            let columns = model.days.map { app.periods(on: $0, weekEntries: model.weekEntries) }
+            if columns.allSatisfy(\.isEmpty) {
+                SDCard {
+                    SDStateMessage(
+                        systemImage: "calendar.badge.exclamationmark",
+                        title: "이번 주에 등록된 시간표가 없어요",
+                        message: "'하루' 보기에서 직접 입력할 수 있어요."
+                    )
+                }
+            } else {
+                TimelineView(.everyMinute) { context in
+                    weekTable(columns: columns, clock: DebugScreenshot.now(context.date))
+                }
+                Text("칸을 누르면 그 수업을 고칠 수 있어요. 지금 수업은 블루로 표시돼요.")
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
+                    .padding(.horizontal, SDSpace.xs)
+            }
+        }
+    }
+
+    private func weekTable(columns: [[DisplayPeriod]], clock: Date) -> some View {
+        let maxPeriod = max(columns.flatMap { $0.map(\.period) }.max() ?? 0, 1)
+        let now = SDCalendar.minutesOfDay(clock)
+        return HStack(alignment: .top, spacing: 4) {
+            VStack(spacing: 4) {
+                Color.clear.frame(width: 34, height: 40)
+                ForEach(1...maxPeriod, id: \.self) { period in
+                    VStack(spacing: 1) {
+                        Text("\(period)")
+                            .font(.sdNumber)
+                            .foregroundStyle(Color.sdText)
+                        Text(PeriodSettings.clock(app.periodSettings.range(for: period).start))
+                            .font(.system(size: 9, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.sdSubText)
+                    }
+                    .frame(width: 34, height: 54)
+                }
+            }
+            ForEach(Array(model.days.enumerated()), id: \.offset) { index, day in
+                weekColumn(
+                    day: day, periods: columns[index], maxPeriod: maxPeriod,
+                    statuses: PeriodStatus.map(
+                        for: columns[index], settings: app.periodSettings,
+                        isToday: SDCalendar.isSameDay(day, clock), nowMinutes: now
+                    ),
+                    isToday: SDCalendar.isSameDay(day, clock)
+                )
+            }
+        }
+        .padding(SDSpace.s)
+        .sdCard()
+    }
+
+    private func weekColumn(day: Date, periods: [DisplayPeriod], maxPeriod: Int, statuses: [Int: PeriodStatus], isToday: Bool) -> some View {
+        VStack(spacing: 4) {
+            VStack(spacing: 0) {
+                Text(SDCalendar.string(day, "E"))
+                    .font(.sdMicro)
+                Text(SDCalendar.string(day, "d"))
+                    .font(.system(.footnote, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(isToday ? Color.white : Color.sdSecondaryText)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background(isToday ? Color.sdHero : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            ForEach(1...maxPeriod, id: \.self) { period in
+                weekCell(day: day, period: period, item: periods.first { $0.period == period }, status: statuses[period] ?? .normal)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func weekCell(day: Date, period: Int, item: DisplayPeriod?, status: PeriodStatus) -> some View {
+        let isCurrent = status == .current
+        let fill: Color = {
+            guard let item else { return Color.sdFill.opacity(0.5) }
+            if isCurrent { return Color.sdHero }
+            return SubjectColor.tone(index: item.colorIndex, subject: item.subject).fill
+        }()
+        return Button {
+            model.selectedDay = day
+            if let item {
+                edit(period: item.period, schoolSubject: schoolSubject(period: item.period))
+            }
+        } label: {
+            Text(item?.subject ?? "")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isCurrent ? Color.white : Color.sdText)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 2)
+                .frame(maxWidth: .infinity, minHeight: 54, maxHeight: 54)
+                .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(item == nil)
+        .accessibilityLabel(item.map { "\(SDCalendar.string(day, "EEEE")) \(period)교시 \($0.subject)" } ?? "\(SDCalendar.string(day, "EEEE")) \(period)교시 수업 없음")
     }
 
     /// 점심시간 표시 (MY에서 설정한 값)

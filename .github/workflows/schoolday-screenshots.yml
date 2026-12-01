@@ -72,6 +72,7 @@ jobs:
           shoot 05-home-bottom home-bottom
           shoot 06-timetable timetable
           shoot 07-timetable-edit timetable-edit
+          shoot 07b-timetable-week timetable-week
           shoot 08-timetable-share timetable-share
           shoot 09-meal meal
           shoot 10-meal-weekly meal-weekly

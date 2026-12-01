@@ -75,7 +75,7 @@ final class AppState {
         profile = StudentProfile(school: DebugScreenshot.school, grade: 1, classNumber: "1", number: nil)
         periodSettings = .default(for: .high)
         switch screen {
-        case "timetable", "timetable-edit", "timetable-share": selectedTab = .timetable
+        case "timetable", "timetable-edit", "timetable-share", "timetable-week": selectedTab = .timetable
         case "meal": selectedTab = .meal
         case "meal-weekly":
             selectedTab = .meal

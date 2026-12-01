@@ -191,18 +191,12 @@ struct MealView: View {
     @ViewBuilder
     private var daily: some View {
         let meals = model.meals(on: model.selectedDate)
-        if let meal = model.meal(on: model.selectedDate) {
-            if meals.count > 1 {
-                HStack(spacing: SDSpace.s) {
-                    ForEach(meals) { item in
-                        SDChip(title: item.displayTypeName, isSelected: item.id == meal.id) {
-                            model.selectedType = item.typeCode
-                        }
-                    }
-                }
+        if let primary = model.meal(on: model.selectedDate) {
+            // 아침 · 점심 · 저녁을 차례로 보여 준다. (학교에 따라 점심만 있는 날이 대부분)
+            ForEach(meals) { meal in
+                MealMenu(meal: meal, showsHint: meal.id == meals.last?.id)
             }
-            MealMenu(meal: meal)
-            MealFacts(meal: meal)
+            MealFacts(meal: primary)
         } else {
             emptyDay
         }
@@ -273,6 +267,7 @@ struct MealView: View {
 
 private struct MealMenu: View {
     let meal: Meal
+    var showsHint = true
     @Environment(AppState.self) private var app
 
     var body: some View {
@@ -330,10 +325,12 @@ private struct MealMenu: View {
             .padding(.bottom, SDSpace.s)
             .sdCard()
 
-            Text("음식 이름 아래 작은 글씨는 알레르기 유발 식품이에요. 메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
-                .font(.sdCaption)
-                .foregroundStyle(Color.sdSubText)
-                .padding(.horizontal, SDSpace.xs)
+            if showsHint {
+                Text("음식 이름 아래 작은 글씨는 알레르기 유발 식품이에요. 메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
+                    .font(.sdCaption)
+                    .foregroundStyle(Color.sdSubText)
+                    .padding(.horizontal, SDSpace.xs)
+            }
         }
     }
 }

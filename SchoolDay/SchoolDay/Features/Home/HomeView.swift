@@ -29,9 +29,11 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: SDSpace.xxl) {
                     VStack(alignment: .leading, spacing: SDSpace.l) {
                         header
+                        // 지금 수업 카드는 파란 상단 영역 위로 겹쳐 올라온다.
+                        timetableSection
+                            .padding(.top, -64)
                         if model.isStale { SDNotice(kind: .stale) }
                         if model.isTruncated { SDNotice(kind: .truncated) }
-                        timetableSection
                         glance
                     }
                     mealSection
@@ -70,26 +72,25 @@ struct HomeView: View {
 
     // MARK: 상단
 
+    /// 파란 상단 영역: 로고 · 알림, 날짜와 인사말, 학교 띠. 화면 맨 위(상태 막대 뒤)까지 파랗게 칠한다.
     private var header: some View {
-        VStack(alignment: .leading, spacing: SDSpace.m) {
-            // 브랜드 줄: 로고 + 이름, 오른쪽에 알림
+        VStack(alignment: .leading, spacing: SDSpace.l) {
             HStack(spacing: SDSpace.s) {
                 Image("BrandIcon")
                     .resizable()
                     .frame(width: 30, height: 30)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.sdCardBorder, lineWidth: 1))
                     .accessibilityHidden(true)
                 Text("스쿨데이")
                     .font(.system(.title3, design: .rounded, weight: .heavy))
-                    .foregroundStyle(Color.sdPrimary)
+                    .foregroundStyle(.white)
                 Spacer(minLength: 0)
                 NavigationLink(value: HomeRoute.notifications) {
                     Image(systemName: app.notificationSettings.isAnyEnabled ? "bell.fill" : "bell")
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Color.sdText)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
                         .frame(width: 40, height: 40)
-                        .background(Color.sdFill, in: Circle())
+                        .background(Color.white.opacity(0.18), in: Circle())
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -97,47 +98,50 @@ struct HomeView: View {
                 .accessibilityLabel("알림 설정")
             }
 
-            // 학교 띠: 옅은 블루 면에 학교와 학년·반
+            VStack(alignment: .leading, spacing: 4) {
+                Text(SDCalendar.string(today, "M월 d일 EEEE"))
+                    .font(.sdSubStrong)
+                    .foregroundStyle(.white.opacity(0.85))
+                Text(greeting)
+                    .font(.sdScreenTitle)
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+
             NavigationLink(value: HomeRoute.schoolInfo) {
                 HStack(spacing: SDSpace.s) {
                     Image(systemName: "building.columns.fill")
                         .font(.subheadline)
-                        .foregroundStyle(Color.sdPrimary)
                     Text(profile.school.name)
                         .font(.sdSubStrong)
-                        .foregroundStyle(Color.sdText)
                         .lineLimit(1)
                     Spacer(minLength: SDSpace.s)
                     Text(profile.classLabel)
                         .font(.sdSubStrong)
-                        .foregroundStyle(Color.sdPrimary)
                         .lineLimit(1)
                         .layoutPriority(1)
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.sdPrimary.opacity(0.6))
+                        .opacity(0.7)
                 }
+                .foregroundStyle(.white)
                 .padding(.horizontal, SDSpace.l)
                 .frame(minHeight: 48)
-                .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+                .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(profile.school.name) \(profile.classLabel), 학교 정보")
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(SDCalendar.string(today, "M월 d일 EEEE"))
-                    .font(.sdSubStrong)
-                    .foregroundStyle(Color.sdSubText)
-                Text(greeting)
-                    .font(.sdScreenTitle)
-                    .foregroundStyle(Color.sdText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.top, SDSpace.xs)
-            .accessibilityElement(children: .combine)
         }
-        .padding(.top, SDSpace.xs)
+        .padding(.top, SDSpace.s)
+        .padding(.bottom, 88)
+        .background(alignment: .bottom) {
+            UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous)
+                .fill(Color.sdHero)
+                .padding(.top, -800)
+                .padding(.horizontal, -SDSpace.xl)
+        }
     }
 
     private var greeting: String {
@@ -510,7 +514,7 @@ struct HomeView: View {
 
 // MARK: - 지금 수업 블록
 
-/// 홈에서 가장 크게 보여주는 블록. 수업 중이거나 다음 수업이 있으면 블루 면, 아니면 흰 면.
+/// 홈에서 가장 크게 보여주는 카드. 파란 상단 영역 위로 겹쳐 올라오는 흰 카드이고, 숫자와 진행 막대만 블루로 강조한다.
 private struct NowBlock: View {
     let moment: ClassMoment
     let settings: PeriodSettings
@@ -520,15 +524,15 @@ private struct NowBlock: View {
         switch moment {
         case .inClass(let current, let minutesLeft, let progress, let next):
             let range = settings.range(for: current.period)
-            filled {
+            card {
                 headline(
                     eyebrow: "지금 \(current.period)교시", title: current.subject,
                     number: ClassMoment.durationText(minutesLeft), unit: "남음"
                 )
                 VStack(spacing: 6) {
                     ProgressView(value: min(max(progress, 0), 1))
-                        .tint(.white)
-                        .background(Color.white.opacity(0.28), in: Capsule())
+                        .tint(Color.sdHero)
+                        .background(Color.sdFill, in: Capsule())
                         .accessibilityLabel("수업 진행")
                     HStack {
                         Text(PeriodSettings.clock(range.start))
@@ -537,7 +541,7 @@ private struct NowBlock: View {
                     }
                     .font(.sdCaption)
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Color.sdSubText)
                 }
                 if let next {
                     footer(
@@ -549,7 +553,7 @@ private struct NowBlock: View {
                 }
             }
         case .upcoming(let next, let minutesUntil, let isFirst):
-            filled {
+            card {
                 headline(
                     eyebrow: isFirst ? "첫 수업 · \(next.period)교시" : "다음 수업 · \(next.period)교시",
                     title: next.subject,
@@ -575,28 +579,26 @@ private struct NowBlock: View {
         }
     }
 
-    private func filled<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: SDSpace.l) { content() }
             .padding(SDSpace.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.sdHero, in: RoundedRectangle(cornerRadius: SDRadius.hero, style: .continuous))
+            .sdCard(radius: SDRadius.hero)
             .accessibilityElement(children: .combine)
     }
 
-    /// 왼쪽에 교시·과목, 오른쪽에 남은 시간. 과목명과 숫자의 글자 밑선을 맞춘다.
     private func headline(eyebrow: String, title: String, number: String, unit: String) -> some View {
-        VStack(alignment: .leading, spacing: SDSpace.xs) {
+        VStack(alignment: .leading, spacing: SDSpace.s) {
             Text(eyebrow)
                 .font(.sdCaptionStrong)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.sdPrimary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, SDSpace.xs)
-                .background(Color.white.opacity(0.2), in: Capsule())
-                .padding(.bottom, SDSpace.xs)
+                .background(Color.sdPrimarySoft, in: Capsule())
             HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
                 Text(title)
                     .font(.title.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.sdText)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
                 Spacer(minLength: SDSpace.s)
@@ -607,7 +609,7 @@ private struct NowBlock: View {
                     Text(unit)
                         .font(.sdSubStrong)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.sdPrimary)
                 .lineLimit(1)
                 .fixedSize()
             }
@@ -618,27 +620,27 @@ private struct NowBlock: View {
         HStack(spacing: SDSpace.s) {
             Text(label)
                 .font(.sdMicro)
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.sdSecondaryText)
                 .padding(.horizontal, SDSpace.s)
                 .padding(.vertical, 3)
-                .background(Color.white.opacity(0.2), in: Capsule())
+                .background(Color.sdFill, in: Capsule())
             Text(text)
                 .font(.sdSubStrong)
                 .monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.sdText)
                 .lineLimit(1)
             Spacer(minLength: SDSpace.s)
             if let trailing {
                 Text(trailing)
                     .font(.sdSub)
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(Color.sdSubText)
                     .lineLimit(1)
             }
         }
         .padding(.top, SDSpace.m)
         .overlay(alignment: .top) {
-            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
+            Rectangle().fill(Color.sdSeparator).frame(height: 1)
         }
     }
 
