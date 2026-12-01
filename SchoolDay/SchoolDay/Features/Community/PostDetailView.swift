@@ -20,6 +20,8 @@ struct PostDetailView: View {
     @State private var isLoaded = false
     @State private var loadError: String?
     @State private var draft = ""
+    /// 답글을 다는 댓글 (nil이면 일반 댓글)
+    @State private var replyTarget: CommunityComment?
     @State private var isSending = false
     @State private var notice: String?
     @State private var reportTarget: ModerationTarget?
@@ -60,6 +62,12 @@ struct PostDetailView: View {
         .navigationTitle(CommunityChannel.title(for: post.channel))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                ShareLink(item: shareText) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("글 공유")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if post.mine {
@@ -158,6 +166,25 @@ struct PostDetailView: View {
         .sdCard()
     }
 
+    /// 공유할 글 내용 (닉네임은 넣지 않는다)
+    private var shareText: String {
+        let body = post.body.count > 200 ? String(post.body.prefix(200)) + "…" : post.body
+        return "[\(CommunityChannel.title(for: post.channel))] \(post.title)\n\n\(body)\n\n스쿨데이 커뮤니티에서 공유"
+    }
+
+    /// 일반 댓글 아래에 그 댓글의 답글을 붙여 나열한다.
+    private var threaded: [(comment: CommunityComment, isReply: Bool)] {
+        let ids = Set(comments.map(\.id))
+        var result: [(CommunityComment, Bool)] = []
+        for comment in comments where comment.parent_id == nil || !ids.contains(comment.parent_id ?? "") {
+            result.append((comment, comment.parent_id != nil))
+            for reply in comments where reply.parent_id == comment.id {
+                result.append((reply, true))
+            }
+        }
+        return result
+    }
+
     // MARK: 댓글
 
     @ViewBuilder
@@ -180,10 +207,11 @@ struct PostDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
         } else {
+            let rows = threaded
             VStack(spacing: 0) {
-                ForEach(Array(comments.enumerated()), id: \.element.id) { index, comment in
-                    commentRow(comment)
-                    if index < comments.count - 1 { SDMenuDivider(inset: 0) }
+                ForEach(Array(rows.enumerated()), id: \.element.comment.id) { index, row in
+                    commentRow(row.comment, isReply: row.isReply)
+                    if index < rows.count - 1 { SDMenuDivider(inset: row.isReply ? 36 : 0) }
                 }
             }
             .padding(.horizontal, SDSpace.l)
@@ -191,8 +219,15 @@ struct PostDetailView: View {
         }
     }
 
-    private func commentRow(_ comment: CommunityComment) -> some View {
+    private func commentRow(_ comment: CommunityComment, isReply: Bool) -> some View {
         HStack(alignment: .top, spacing: SDSpace.s) {
+            if isReply {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.sdSubText)
+                    .frame(width: 20)
+                    .padding(.top, SDSpace.s)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 PostMeta(
                     nickname: comment.nickname, level: comment.level ?? "",
@@ -202,6 +237,16 @@ struct PostDetailView: View {
                     .font(.sdBody)
                     .foregroundStyle(Color.sdText)
                     .fixedSize(horizontal: false, vertical: true)
+                if !isReply {
+                    Button("답글 달기") {
+                        replyTarget = comment
+                        isCommentFocused = true
+                    }
+                    .font(.sdCaptionStrong)
+                    .foregroundStyle(Color.sdSubText)
+                    .frame(minHeight: 32)
+                    .buttonStyle(.plain)
+                }
             }
             Menu {
                 if comment.mine {
@@ -226,8 +271,35 @@ struct PostDetailView: View {
     }
 
     private var commentBar: some View {
+        VStack(spacing: SDSpace.xs) {
+            if let replyTarget {
+                HStack(spacing: SDSpace.s) {
+                    Image(systemName: "arrow.turn.down.right")
+                    Text("\(replyTarget.nickname) 님에게 답글")
+                        .lineLimit(1)
+                    Spacer()
+                    Button {
+                        self.replyTarget = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("답글 취소")
+                }
+                .font(.sdCaptionStrong)
+                .foregroundStyle(Color.sdSecondaryText)
+                .padding(.horizontal, SDSpace.l)
+                .padding(.top, SDSpace.xs)
+            }
+            commentField
+        }
+        .background(Color.sdSurface)
+    }
+
+    private var commentField: some View {
         HStack(alignment: .bottom, spacing: SDSpace.s) {
-            TextField("댓글 쓰기", text: $draft, axis: .vertical)
+            TextField(replyTarget == nil ? "댓글 쓰기" : "답글 쓰기", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($isCommentFocused)
                 .padding(.horizontal, SDSpace.l)
@@ -248,7 +320,6 @@ struct PostDetailView: View {
         }
         .padding(.horizontal, SDSpace.l)
         .padding(.vertical, SDSpace.s)
-        .background(Color.sdSurface)
     }
 
     // MARK: 동작
@@ -288,10 +359,13 @@ struct PostDetailView: View {
         isSending = true
         defer { isSending = false }
         do {
+            var body: [String: Any] = ["body": trimmedDraft]
+            if let replyTarget { body["parent_id"] = replyTarget.id }
             let response: CommentResponse = try await CommunityAPI.request(
-                "POST", "/posts/\(post.id)/comments", body: ["body": trimmedDraft], token: token
+                "POST", "/posts/\(post.id)/comments", body: body, token: token
             )
             comments.append(response.comment)
+            replyTarget = nil
             post.comment_count = comments.count
             onUpdate(post)
             draft = ""
@@ -307,7 +381,7 @@ struct PostDetailView: View {
         guard let token = store.session else { return }
         do {
             let _: OKResponse = try await CommunityAPI.request("DELETE", "/comments/\(comment.id)", token: token)
-            comments.removeAll { $0.id == comment.id }
+            comments.removeAll { $0.id == comment.id || $0.parent_id == comment.id }
             post.comment_count = comments.count
             onUpdate(post)
         } catch {

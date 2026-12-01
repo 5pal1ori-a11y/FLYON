@@ -68,6 +68,7 @@ struct ScheduleView: View {
     @State private var model = ScheduleViewModel()
     @State private var retryCount = 0
     @State private var isAddingEvent = false
+    @State private var detailEvent: SchoolEvent?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
     private let weekdaySymbols = ["일", "월", "화", "수", "목", "금", "토"]
@@ -112,6 +113,9 @@ struct ScheduleView: View {
         }
         .sheet(isPresented: $isAddingEvent) {
             AddEventSheet(initialDate: model.selectedDate)
+        }
+        .sheet(item: $detailEvent) { event in
+            EventDetailSheet(event: event)
         }
         .onAppear {
             if DebugScreenshot.screen == "schedule-add" { isAddingEvent = true }
@@ -268,21 +272,34 @@ struct ScheduleView: View {
 
     private func dayEventRow(_ event: SchoolEvent) -> some View {
         HStack(spacing: SDSpace.m) {
-            Capsule().fill(event.kind.color).frame(width: 4, height: 36)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(event.name)
-                    .font(.sdBodyStrong)
-                    .foregroundStyle(Color.sdText)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !event.detail.isEmpty {
-                    Text(event.detail)
-                        .font(.sdCaption)
-                        .foregroundStyle(Color.sdSecondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+            // 누르면 상세 (직접 등록한 일정은 상세에서 수정·삭제)
+            Button {
+                detailEvent = event
+            } label: {
+                HStack(spacing: SDSpace.m) {
+                    Capsule().fill(event.kind.color).frame(width: 4, height: 36)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(event.name)
+                            .font(.sdBodyStrong)
+                            .foregroundStyle(Color.sdText)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !event.detail.isEmpty {
+                            Text(event.detail)
+                                .font(.sdCaption)
+                                .foregroundStyle(Color.sdSecondaryText)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: SDSpace.s)
+                    SDTag(text: event.kind.title, foreground: event.kind.tone.ink, background: event.kind.tone.fill)
                 }
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: SDSpace.s)
-            SDTag(text: event.kind.title, foreground: event.kind.tone.ink, background: event.kind.tone.fill)
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(event.name), \(event.kind.title)")
+            .accessibilityHint("일정 자세히 보기")
             if event.isCustom {
                 Button(role: .destructive) {
                     app.deleteCustomEvent(event)
@@ -320,18 +337,27 @@ struct ScheduleView: View {
 
 struct AddEventSheet: View {
     let initialDate: Date
+    /// 값이 있으면 그 일정을 고친다.
+    var editing: SchoolEvent? = nil
+    /// 저장한 뒤 부르는 동작 (상세 화면에서 열었을 때 상세까지 닫기 위해)
+    var onSaved: (() -> Void)? = nil
 
     @Environment(AppState.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var note = ""
     @State private var date = Date()
+    @State private var kind: EventKind = .personal
+    @State private var isLoaded = false
     @FocusState private var isTitleFocused: Bool
 
     private var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        SDSheet(title: "일정 추가", primaryTitle: "저장", isPrimaryEnabled: !trimmedTitle.isEmpty, onPrimary: save) {
+        SDSheet(
+            title: editing == nil ? "일정 추가" : "일정 수정",
+            primaryTitle: "저장", isPrimaryEnabled: !trimmedTitle.isEmpty, onPrimary: save
+        ) {
             SDFieldGroup {
                 TextField("일정 이름", text: $title)
                     .font(.sdBodyStrong)
@@ -360,19 +386,63 @@ struct AddEventSheet: View {
             }
             .padding(.top, -SDSpace.s)
 
-            HStack(spacing: SDSpace.s) {
-                Capsule().fill(EventKind.personal.color).frame(width: 10, height: 4)
-                Text("내 일정으로 달력에 표시되고, 이 기기에만 저장돼요.")
-                    .font(.sdCaption)
-                    .foregroundStyle(Color.sdSubText)
+            SDFieldGroup(label: "유형") {
+                SDFlowLayout(spacing: SDSpace.s) {
+                    ForEach(EventKind.userSelectable, id: \.self) { item in
+                        Button {
+                            kind = item
+                        } label: {
+                            HStack(spacing: 6) {
+                                Capsule().fill(item.color).frame(width: 10, height: 4)
+                                Text(item.title)
+                                    .font(.sdCaptionStrong)
+                                    .foregroundStyle(kind == item ? item.tone.ink : Color.sdSecondaryText)
+                            }
+                            .padding(.horizontal, SDSpace.m)
+                            .frame(minHeight: 34)
+                            .background(kind == item ? item.tone.fill : Color.sdFill, in: Capsule())
+                            .overlay {
+                                if kind == item { Capsule().strokeBorder(item.tone.ink.opacity(0.5), lineWidth: 1) }
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(kind == item ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, SDSpace.s)
             }
-            .padding(.horizontal, SDSpace.xs)
+
+            Text("직접 등록한 일정은 달력에 색으로 표시되고, 이 기기에만 저장돼요.")
+                .font(.sdCaption)
+                .foregroundStyle(Color.sdSubText)
+                .padding(.horizontal, SDSpace.xs)
+
+            if let editing {
+                Button("일정 삭제", role: .destructive) {
+                    app.deleteCustomEvent(editing)
+                    finish()
+                }
+                .font(.sdSubStrong)
+                .foregroundStyle(Color.sdDanger)
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
         }
-        .presentationDetents([.fraction(0.6), .large])
+        .presentationDetents([.large])
         .onAppear {
-            date = initialDate
-            // 스크린샷에서는 키보드가 화면을 가리지 않게 포커스를 주지 않는다.
-            isTitleFocused = DebugScreenshot.screen == nil
+            guard !isLoaded else { return }
+            isLoaded = true
+            if let editing {
+                title = editing.name
+                note = editing.detail
+                date = SDCalendar.date(fromYMD: editing.date) ?? initialDate
+                kind = editing.kind
+            } else {
+                date = initialDate
+                // 스크린샷에서는 키보드가 화면을 가리지 않게 포커스를 주지 않는다.
+                isTitleFocused = DebugScreenshot.screen == nil
+            }
         }
     }
 
@@ -386,10 +456,106 @@ struct AddEventSheet: View {
     }
 
     private func save() {
-        app.addCustomEvent(
-            date: date, title: trimmedTitle,
-            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-        dismiss()
+        let memo = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let editing {
+            app.updateCustomEvent(editing, date: date, title: trimmedTitle, note: memo, kind: kind)
+        } else {
+            app.addCustomEvent(date: date, title: trimmedTitle, note: memo, kind: kind)
+        }
+        finish()
+    }
+
+    private func finish() {
+        if let onSaved {
+            onSaved()
+        } else {
+            dismiss()
+        }
+    }
+}
+
+// MARK: - 일정 상세
+
+struct EventDetailSheet: View {
+    let event: SchoolEvent
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var isEditing = false
+
+    private var date: Date? { SDCalendar.date(fromYMD: event.date) }
+
+    private var dday: String {
+        guard let date else { return "" }
+        let days = SDCalendar.calendar.dateComponents([.day], from: SDCalendar.startOfDay(Date()), to: date).day ?? 0
+        if days == 0 { return "오늘" }
+        return days > 0 ? "D-\(days)" : "\(-days)일 지남"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SDSpace.l) {
+            HStack(spacing: SDSpace.s) {
+                SDTag(text: event.kind.title, foreground: event.kind.tone.ink, background: event.kind.tone.fill)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Color.sdSecondaryText)
+                        .frame(width: 32, height: 32)
+                        .background(Color.sdFill, in: Circle())
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("닫기")
+            }
+
+            Text(event.name)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Color.sdText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: SDSpace.m) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(date.map { SDCalendar.string($0, "yyyy년 M월 d일 EEEE") } ?? event.date)
+                        .font(.sdSubStrong)
+                        .foregroundStyle(Color.sdText)
+                    Text(event.isCustom ? "직접 등록한 일정" : "학교 학사 일정")
+                        .font(.sdCaption)
+                        .foregroundStyle(Color.sdSubText)
+                }
+                Spacer()
+                Text(dday)
+                    .font(.system(.title3, design: .rounded, weight: .bold))
+                    .foregroundStyle(dday == "오늘" ? Color.sdPrimary : Color.sdText)
+            }
+            .padding(SDSpace.l)
+            .sdCard()
+
+            if !event.detail.isEmpty {
+                Text(event.detail)
+                    .font(.sdBody)
+                    .foregroundStyle(Color.sdSecondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+
+            if event.isCustom {
+                Button("일정 수정") { isEditing = true }
+                    .buttonStyle(SDPrimaryButtonStyle())
+            }
+        }
+        .padding(SDSpace.xl)
+        .background(Color.sdBackground)
+        .presentationBackground(Color.sdBackground)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .sheet(isPresented: $isEditing) {
+            AddEventSheet(initialDate: date ?? Date(), editing: event, onSaved: {
+                isEditing = false
+                dismiss()
+            })
+        }
     }
 }

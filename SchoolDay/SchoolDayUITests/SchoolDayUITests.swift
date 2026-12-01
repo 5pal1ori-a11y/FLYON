@@ -77,6 +77,20 @@ final class SchoolDayUITests: XCTestCase {
         XCTAssertFalse(button(containing: "UITestSubject").waitForExistence(timeout: 3), "되돌린 뒤에도 수정 내용이 남아 있음")
     }
 
+    // MARK: 시간표 일주일 표에서 수정 화면 열기
+
+    func testWeekGridOpensEditor() {
+        launch("timetable")
+        XCTAssertTrue(button(startingWith: "3교시").waitForExistence(timeout: 25), "시간표가 뜨지 않음")
+        app.buttons["일주일"].tap()
+        let cell = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label CONTAINS %@)", "2교시", "수업 없음")).firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 10), "일주일 표가 보이지 않음")
+        attachScreen("week-grid")
+        cell.tap()
+        XCTAssertTrue(app.textFields["과목 이름"].waitForExistence(timeout: 10), "칸을 눌러도 수정 화면이 열리지 않음")
+        app.buttons["닫기"].tap()
+    }
+
     // MARK: 시간표 이미지 공유
 
     func testTimetableShareOpensShareSheet() {
@@ -146,10 +160,28 @@ final class SchoolDayUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["UITest Event"].waitForExistence(timeout: 10), "추가한 일정이 보이지 않음")
         attachScreen("event-added")
 
-        let delete = app.buttons["UITest Event 삭제"]
+        // 상세 → 수정
+        let row = app.buttons["UITest Event, 개인 일정"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "일정 줄을 누를 수 없음")
+        row.tap()
+        let edit = app.buttons["일정 수정"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 10), "일정 상세가 열리지 않음")
+        attachScreen("event-detail")
+        edit.tap()
+        let editField = app.textFields["일정 이름"]
+        XCTAssertTrue(editField.waitForExistence(timeout: 10), "수정 화면이 열리지 않음")
+        editField.tap()
+        editField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+        editField.typeText("UITest Edited")
+        app.buttons["수행평가"].tap()
+        app.buttons["저장"].tap()
+        XCTAssertTrue(app.staticTexts["UITest Edited"].waitForExistence(timeout: 10), "수정한 일정 이름이 반영되지 않음")
+        XCTAssertTrue(app.buttons["UITest Edited, 수행평가"].exists, "수정한 유형이 반영되지 않음")
+
+        let delete = app.buttons["UITest Edited 삭제"]
         XCTAssertTrue(delete.exists, "삭제 버튼이 없음")
         delete.tap()
-        XCTAssertFalse(app.staticTexts["UITest Event"].waitForExistence(timeout: 3), "삭제한 일정이 남아 있음")
+        XCTAssertFalse(app.staticTexts["UITest Edited"].waitForExistence(timeout: 3), "삭제한 일정이 남아 있음")
     }
 
     // MARK: 알림 설정

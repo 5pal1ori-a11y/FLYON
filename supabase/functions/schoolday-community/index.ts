@@ -8,7 +8,7 @@
 //   GET    /posts/:id                                             → { post, comments }
 //   DELETE /posts/:id            (내 글)
 //   POST   /posts/:id/like       (누르면 추천, 다시 누르면 취소)   → { liked, like_count }
-//   POST   /posts/:id/comments   { body }                         → { comment }
+//   POST   /posts/:id/comments   { body, parent_id? }             → { comment }   parent_id: 답글을 다는 댓글 (한 단계만)
 //   DELETE /comments/:id         (내 댓글)
 //   POST   /reports              { target_type, target_id, reason, detail? }
 //   POST   /blocks               { target_type, target_id }       그 글·댓글의 작성자를 차단
@@ -31,7 +31,7 @@ const AUDIENCES = (Deno.env.get("SCHOOLDAY_BUNDLE_IDS") ?? "com.flight.flyon").s
 // 배포 직후 자동 점검에서만 쓰는 임시 키. 비어 있으면(평소) 테스트 가입은 꺼져 있다.
 const TEST_KEY = Deno.env.get("SCHOOLDAY_TEST_KEY") ?? "";
 
-const CHANNELS = ["free", "school", "study", "question", "club", "lost"];
+const CHANNELS = ["free", "school", "study", "question", "meal", "club", "lost"];
 const REASONS = ["abuse", "bullying", "privacy", "sexual", "spam", "other"];
 const LEVELS = ["초등", "중등", "고등"];
 const NICK = /^[가-힣A-Za-z0-9_]{2,10}$/u;
@@ -286,14 +286,14 @@ Deno.serve(async (req) => {
 
     if (method === "GET" && action === "") {
       const blocked = await blockedIds(me.member_id);
-      const { data: rows } = await db.from("schoolday_comments").select("id,body,member_id,created_at")
+      const { data: rows } = await db.from("schoolday_comments").select("id,body,member_id,created_at,parent_id")
         .eq("post_id", postId).eq("hidden", false).order("created_at", { ascending: true }).limit(300);
       const visible = (rows ?? []).filter((r: { member_id: string }) => !blocked.includes(r.member_id));
       const names = await authors(visible.map((r: { member_id: string }) => r.member_id));
       return json({
         post: (await presentPosts([post as PostRow], me))[0],
-        comments: visible.map((r: { id: string; body: string; member_id: string; created_at: string }) => ({
-          id: r.id, body: r.body, nickname: (names.get(r.member_id) ?? UNKNOWN).nickname,
+        comments: visible.map((r: { id: string; body: string; member_id: string; created_at: string; parent_id: string | null }) => ({
+          id: r.id, body: r.body, parent_id: r.parent_id, nickname: (names.get(r.member_id) ?? UNKNOWN).nickname,
           level: (names.get(r.member_id) ?? UNKNOWN).level, created_at: r.created_at,
           mine: r.member_id === me.member_id, is_author: r.member_id === post.member_id,
         })),
@@ -322,8 +322,17 @@ Deno.serve(async (req) => {
       const problem = textProblem(text);
       if (problem) return bad(problem, 422);
       if (await recentCount("schoolday_comments", me.member_id, 60) >= 30) return bad("댓글은 한 시간에 30개까지 쓸 수 있어요.", 429);
+      // 답글: 같은 글의, 숨겨지지 않은 일반 댓글에만 달 수 있다. (답글에 답글은 없음)
+      let parentId: string | null = null;
+      if (body.parent_id != null) {
+        if (typeof body.parent_id !== "string" || !UUID.test(body.parent_id)) return bad("답글을 달 댓글을 찾을 수 없어요.");
+        const { data: parent } = await db.from("schoolday_comments").select("id,post_id,parent_id,hidden").eq("id", body.parent_id).maybeSingle();
+        if (!parent || parent.post_id !== postId || parent.hidden) return bad("답글을 달 댓글을 찾을 수 없어요.", 404);
+        if (parent.parent_id) return bad("답글에는 답글을 달 수 없어요.");
+        parentId = parent.id;
+      }
       const { data, error } = await db.from("schoolday_comments")
-        .insert({ post_id: postId, member_id: me.member_id, body: text }).select("id,body,created_at").single();
+        .insert({ post_id: postId, member_id: me.member_id, body: text, parent_id: parentId }).select("id,body,created_at,parent_id").single();
       if (error || !data) return bad("잠시 후 다시 시도해 주세요.", 500);
       await recountComments(postId);
       return json({ comment: { ...data, nickname: me.nickname, level: me.school_level, mine: true, is_author: post.member_id === me.member_id } });

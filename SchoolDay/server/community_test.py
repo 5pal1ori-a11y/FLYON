@@ -100,6 +100,8 @@ def main():
             check(f"{label} 포함 글 → 422", status == 422, str(status))
         status, data = call("POST", "/posts", {"channel": "school", "title": "학교생활 게시판 점검", "body": "자동 점검이 끝나면 지워져요."}, session=a)
         check("학교생활 게시판에 글쓰기", status == 200 and data["post"]["channel"] == "school", f"{status} {data}")
+        status, data = call("POST", "/posts", {"channel": "meal", "title": "급식 이야기 점검", "body": "자동 점검이 끝나면 지워져요."}, session=a)
+        check("급식 이야기 게시판에 글쓰기", status == 200 and data["post"]["channel"] == "meal", f"{status} {data}")
         status, _ = call("POST", "/posts", {"channel": "nope", "title": "게시판 오류", "body": "내용"}, session=a)
         check("없는 게시판 → 400", status == 400, str(status))
         status, _ = call("POST", "/posts", {"channel": "free", "title": "a", "body": "내용"}, session=a)
@@ -120,11 +122,17 @@ def main():
         status, data = call("POST", f"/posts/{post_id}/comments", {"body": "점검용 댓글"}, session=b)
         check("댓글 쓰기", status == 200 and data["comment"]["mine"] is True, f"{status} {data}")
         comment_id = data["comment"]["id"]
+        status, data = call("POST", f"/posts/{post_id}/comments", {"body": "점검용 답글", "parent_id": comment_id}, session=a)
+        check("답글 쓰기", status == 200 and data["comment"]["parent_id"] == comment_id, f"{status} {data}")
+        reply_id = data["comment"]["id"]
+        status, _ = call("POST", f"/posts/{post_id}/comments", {"body": "답글의 답글", "parent_id": reply_id}, session=b)
+        check("답글에 답글 → 400", status == 400, str(status))
         status, _ = call("POST", f"/posts/{post_id}/comments", {"body": "씨발"}, session=b)
         check("욕설 댓글 → 422", status == 422, str(status))
         status, data = call("GET", f"/posts/{post_id}", session=a)
-        check("글 상세와 댓글 수", status == 200 and len(data["comments"]) == 1 and data["post"]["comment_count"] == 1
-              and data["comments"][0]["mine"] is False and data["comments"][0]["is_author"] is False, f"{status} {data}")
+        check("글 상세와 댓글 수", status == 200 and len(data["comments"]) == 2 and data["post"]["comment_count"] == 2
+              and data["comments"][0]["mine"] is False and data["comments"][0]["is_author"] is False
+              and data["comments"][1]["parent_id"] == comment_id, f"{status} {data}")
 
         status, _ = call("DELETE", f"/posts/{post_id}", session=b)
         check("남의 글 삭제 → 403", status == 403, str(status))

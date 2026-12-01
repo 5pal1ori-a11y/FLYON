@@ -34,7 +34,6 @@ struct HomeView: View {
                             .padding(.top, -64)
                         if model.isStale { SDNotice(kind: .stale) }
                         if model.isTruncated { SDNotice(kind: .truncated) }
-                        glance
                     }
                     mealSection
                     scheduleSection
@@ -96,6 +95,22 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("알림 설정")
+                Button {
+                    app.open(.my)
+                } label: {
+                    Text("\(profile.grade)-\(profile.classNumber)")
+                        .font(.system(.footnote, design: .rounded, weight: .bold))
+                        .foregroundStyle(Color.sdHero)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .padding(.horizontal, 2)
+                        .frame(width: 40, height: 40)
+                        .background(Color.white, in: Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("내 정보")
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -188,6 +203,23 @@ struct HomeView: View {
                     .accessibilityHint("시간표 전체 보기")
 
                     if !periods.isEmpty {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("오늘의 시간표")
+                                .font(.sdCardTitle)
+                                .foregroundStyle(Color.sdText)
+                            Text("\(periods.count)교시")
+                                .font(.sdCaption)
+                                .foregroundStyle(Color.sdSubText)
+                            Spacer()
+                            Button {
+                                app.open(.timetable)
+                            } label: {
+                                SDMoreLabel(title: "전체 보기")
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, SDSpace.xs)
+                        .padding(.top, SDSpace.s)
                         TodayStrip(
                             periods: periods,
                             statuses: PeriodStatus.map(
@@ -199,53 +231,6 @@ struct HomeView: View {
                 }
             }
         }
-    }
-
-    // MARK: 오늘 한눈에 (수업 · 급식 · 일정 요약)
-
-    private var glance: some View {
-        let periods = app.periods(on: today, weekEntries: model.timetable.value ?? [])
-        let lastEnd = periods.map { app.periodSettings.range(for: $0.period).end }.max()
-        let meal = todayMeal
-        let kcal = meal?.calories?.split(separator: " ").first.flatMap { Double($0) }
-        let ymd = SDCalendar.ymd(today)
-        let next = EventGroup.make(from: (model.events.value ?? []) + app.customEvents).first { $0.endDate >= ymd }
-
-        return HStack(spacing: SDSpace.s) {
-            Button {
-                app.open(.timetable)
-            } label: {
-                GlanceTile(
-                    tone: SubjectColor.palette[0], label: "오늘 수업",
-                    value: periods.isEmpty ? "없음" : "\(periods.count)교시",
-                    caption: lastEnd.map { "\(PeriodSettings.clock($0)) 끝" } ?? "쉬는 날"
-                )
-            }
-            Button {
-                app.mealMode = .daily
-                app.open(.meal)
-            } label: {
-                GlanceTile(
-                    tone: SubjectColor.palette[2], label: "급식",
-                    value: kcal.map { "\(Int($0.rounded()))" } ?? (meal == nil ? "없음" : meal?.displayTypeName ?? ""),
-                    caption: kcal == nil ? (meal == nil ? "등록 전" : "칼로리 정보 없음") : "kcal · \(meal?.displayTypeName ?? "")"
-                )
-            }
-            NavigationLink(value: HomeRoute.schedule) {
-                GlanceTile(
-                    tone: SubjectColor.palette[3], label: "다음 일정",
-                    value: next.map { Self.ddayText($0, today: today) } ?? "없음",
-                    caption: next?.first.name ?? "이번 달 일정 없음"
-                )
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private static func ddayText(_ group: EventGroup, today: Date) -> String {
-        guard let start = SDCalendar.date(fromYMD: group.first.date) else { return "-" }
-        let days = SDCalendar.calendar.dateComponents([.day], from: SDCalendar.startOfDay(today), to: start).day ?? 0
-        return days <= 0 ? "오늘" : "D-\(days)"
     }
 
     // MARK: ③ 오늘의 급식
@@ -486,29 +471,28 @@ struct HomeView: View {
     // MARK: ⑤ 바로가기
 
     private var shortcuts: some View {
-        VStack(alignment: .leading, spacing: SDSpace.m) {
-            SDSectionHeader(title: "바로가기")
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: SDSpace.m), GridItem(.flexible())], spacing: SDSpace.m) {
-                Button {
-                    app.open(.timetable)
-                } label: {
-                    ShortcutCard(title: "전체 시간표", caption: "이번 주 수업 한눈에", systemImage: "calendar.day.timeline.left")
-                }
-                Button {
-                    app.mealMode = .weekly
-                    app.open(.meal)
-                } label: {
-                    ShortcutCard(title: "주간 급식", caption: "일주일 메뉴 미리 보기", systemImage: "fork.knife")
-                }
-                NavigationLink(value: HomeRoute.schedule) {
-                    ShortcutCard(title: "학사 일정", caption: "시험 · 방학 · 행사", systemImage: "calendar")
-                }
-                NavigationLink(value: HomeRoute.schoolInfo) {
-                    ShortcutCard(title: "학교 정보", caption: "주소 · 연락처", systemImage: "building.columns")
-                }
+        HStack(alignment: .top, spacing: 0) {
+            Button {
+                app.open(.timetable)
+            } label: {
+                ShortcutLabel(title: "전체 시간표", systemImage: "calendar.day.timeline.left")
             }
-            .buttonStyle(.plain)
+            Button {
+                app.mealMode = .weekly
+                app.open(.meal)
+            } label: {
+                ShortcutLabel(title: "주간 급식", systemImage: "fork.knife")
+            }
+            NavigationLink(value: HomeRoute.schedule) {
+                ShortcutLabel(title: "학사 일정", systemImage: "calendar")
+            }
+            NavigationLink(value: HomeRoute.schoolInfo) {
+                ShortcutLabel(title: "학교 정보", systemImage: "building.columns")
+            }
         }
+        .buttonStyle(.plain)
+        .padding(.vertical, SDSpace.m)
+        .sdCard()
     }
 }
 
@@ -555,7 +539,7 @@ private struct NowBlock: View {
         case .upcoming(let next, let minutesUntil, let isFirst):
             card {
                 headline(
-                    eyebrow: isFirst ? "첫 수업 · \(next.period)교시" : "다음 수업 · \(next.period)교시",
+                    eyebrow: isFirst ? "첫 수업 · \(next.period)교시" : "쉬는 시간 · 다음 \(next.period)교시",
                     title: next.subject,
                     number: ClassMoment.durationText(minutesUntil), unit: "뒤"
                 )
@@ -725,73 +709,22 @@ private struct TodayStrip: View {
     }
 }
 
-// MARK: - 오늘 한눈에 타일
+// MARK: - 바로가기
 
-private struct GlanceTile: View {
-    let tone: SDTone
-    let label: String
-    let value: String
-    let caption: String
+private struct ShortcutLabel: View {
+    let title: String
+    let systemImage: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.sdMicro)
-                .foregroundStyle(tone.ink)
-            Text(value)
-                .font(.system(.title3, design: .rounded, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(Color.sdText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(caption)
-                .font(.caption2)
+        VStack(spacing: SDSpace.s) {
+            SDIconTile(systemImage: systemImage, size: 44)
+            Text(title)
+                .font(.sdCaptionStrong)
                 .foregroundStyle(Color.sdSecondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .padding(SDSpace.m)
-        .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
-        .background(tone.fill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 72)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-}
-
-// MARK: - 바로가기
-
-private struct ShortcutCard: View {
-    let title: String
-    let caption: String
-    let systemImage: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 2) {
-                Text(title)
-                    .font(.sdBodyStrong)
-                    .foregroundStyle(Color.sdText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color.sdSubText)
-            }
-            Text(caption)
-                .font(.sdCaption)
-                .foregroundStyle(Color.sdSubText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            HStack {
-                Spacer()
-                SDIconTile(systemImage: systemImage, size: 44)
-            }
-            .padding(.top, SDSpace.s)
-        }
-        .padding(SDSpace.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .sdCard()
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 }

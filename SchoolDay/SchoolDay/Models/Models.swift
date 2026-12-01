@@ -196,11 +196,16 @@ struct PeriodSettings: Codable, Hashable {
 // MARK: - 학사일정
 
 enum EventKind: String, Codable, Hashable {
-    case holiday, dayOff, vacation, exam, event, personal
+    case holiday, dayOff, vacation, exam, event, personal, assessment, other
+
+    /// 직접 등록할 때 고를 수 있는 유형
+    static let userSelectable: [EventKind] = [.personal, .exam, .assessment, .event, .other]
 
     var title: String {
         switch self {
-        case .personal: return "내 일정"
+        case .personal: return "개인 일정"
+        case .assessment: return "수행평가"
+        case .other: return "기타"
         case .holiday: return "공휴일"
         case .dayOff: return "휴업일"
         case .vacation: return "방학·개학"
@@ -221,15 +226,18 @@ struct SchoolEvent: Codable, Hashable, Identifiable {
     let excludedGrades: [Int]
     /// 사용자가 직접 등록한 일정이면 값이 있다. (NEIS 일정은 nil)
     var customID: UUID? = nil
+    /// 직접 등록한 일정의 유형 (EventKind.rawValue). 예전에 저장한 일정은 nil → 개인 일정
+    var customKind: String? = nil
 
     var id: String { customID?.uuidString ?? "\(date)-\(name)" }
     var isCustom: Bool { customID != nil }
 
     /// 색상 구분용 분류. dayType은 NEIS 값 그대로, 나머지는 행사명 키워드로 판단한다.
     var kind: EventKind {
-        if isCustom { return .personal }
+        if isCustom { return customKind.flatMap(EventKind.init(rawValue:)) ?? .personal }
         if dayType == "공휴일" { return .holiday }
         if name.contains("방학") || name.contains("개학") { return .vacation }
+        if name.contains("수행") { return .assessment }
         if name.contains("고사") || name.contains("시험") || name.contains("평가") { return .exam }
         if dayType == "휴업일" { return .dayOff }
         return .event
@@ -282,6 +290,8 @@ struct TimetableEdit: Codable, Hashable {
     var subject: String
     var memo: String
     var colorIndex: Int?
+    /// 교실 (예전에 저장한 값에는 없으므로 선택 값)
+    var room: String?
 }
 
 /// 화면에 그리는 한 교시. 학교 정보와 직접 수정한 내용을 합친 결과.
@@ -292,6 +302,7 @@ struct DisplayPeriod: Identifiable, Hashable {
     /// 사용자가 직접 수정했는지 (false면 학교가 나이스에 등록한 정보)
     let isEdited: Bool
     let colorIndex: Int?
+    var room: String = ""
     var id: Int { period }
 }
 

@@ -30,6 +30,7 @@ targets:
         SupabaseProjectRef: $(SUPABASE_PROJECT_REF)
         SupabaseAnonKey: $(SUPABASE_ANON_KEY)
         SupportEmail: $(SUPPORT_EMAIL)
+        NSPhotoLibraryAddUsageDescription: 시간표 이미지를 사진 앱에 저장하려면 권한이 필요해요. 사진을 읽지는 않아요.
         CFBundleURLTypes:
           - CFBundleURLName: com.flight.flyon.schoolday
             CFBundleURLSchemes: [schoolday]   # 딥링크 schoolday://home|timetable|meal|schedule|my

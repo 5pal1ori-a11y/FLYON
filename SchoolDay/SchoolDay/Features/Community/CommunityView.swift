@@ -22,6 +22,8 @@ final class CommunityFeedModel {
     /// nil이면 모든 게시판
     var channel: String?
     private(set) var posts: [CommunityPost] = []
+    /// 전체 게시판 · 최신순일 때 위에 보여 주는 이번 주 인기 글
+    private(set) var hot: [CommunityPost] = []
     private(set) var phase: Phase = .loading
     private(set) var canLoadMore = false
     private(set) var isLoadingMore = false
@@ -41,6 +43,14 @@ final class CommunityFeedModel {
         do {
             let response: PostsResponse = try await CommunityAPI.request("GET", "/posts", query: query(), token: token)
             posts = response.posts
+            if channel == nil && sort == .latest {
+                var hotQuery = query()
+                hotQuery["sort"] = "popular"
+                let popular: PostsResponse? = try? await CommunityAPI.request("GET", "/posts", query: hotQuery, token: token)
+                hot = Array((popular?.posts ?? []).filter { $0.like_count > 0 }.prefix(5))
+            } else {
+                hot = []
+            }
             canLoadMore = sort == .latest && response.posts.count >= 20
             phase = .ready
         } catch is CancellationError {
@@ -71,6 +81,8 @@ final class CommunityFeedModel {
     /// 스크린샷 모드(디버그 전용): 예시 글로 목록을 채운다.
     func showSample() {
         posts = DebugScreenshot.samplePosts.filter { channel == nil || $0.channel == channel }
+        hot = channel == nil && sort == .latest
+            ? Array(DebugScreenshot.samplePosts.sorted { $0.like_count > $1.like_count }.prefix(3)) : []
         canLoadMore = false
         phase = .ready
     }
@@ -222,6 +234,10 @@ struct CommunityView: View {
 
                 boards
 
+                if !model.hot.isEmpty {
+                    hotStrip
+                }
+
                 HStack(spacing: SDSpace.s) {
                     Text(model.channel.map { CommunityChannel.title(for: $0) } ?? "전체 글")
                         .font(.sdSection)
@@ -300,6 +316,55 @@ struct CommunityView: View {
             .allowsHitTesting(!isSample)
             .padding(.trailing, SDSpace.xl)
             .padding(.bottom, SDSpace.l)
+        }
+    }
+
+    /// 이번 주 인기 글: 가로로 넘겨 보는 카드
+    private var hotStrip: some View {
+        VStack(alignment: .leading, spacing: SDSpace.s) {
+            HStack(spacing: 6) {
+                Image(systemName: "flame.fill").foregroundStyle(Color(light: 0xF2683C, dark: 0xF58A63))
+                Text("이번 주 인기").font(.sdCardTitle).foregroundStyle(Color.sdText)
+            }
+            .padding(.horizontal, SDSpace.xs)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: SDSpace.s) {
+                    ForEach(Array(model.hot.enumerated()), id: \.element.id) { index, post in
+                        NavigationLink(value: post) {
+                            VStack(alignment: .leading, spacing: SDSpace.s) {
+                                HStack {
+                                    Text("\(index + 1)")
+                                        .font(.sdNumber)
+                                        .foregroundStyle(Color.sdPrimary)
+                                    Spacer()
+                                    SDTag(text: CommunityChannel.title(for: post.channel))
+                                }
+                                Text(post.title)
+                                    .font(.sdSubStrong)
+                                    .foregroundStyle(Color.sdText)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                Spacer(minLength: 0)
+                                HStack(spacing: SDSpace.m) {
+                                    Label("\(post.like_count)", systemImage: "heart.fill")
+                                    Label("\(post.comment_count)", systemImage: "bubble.right")
+                                }
+                                .font(.sdCaptionStrong)
+                                .monospacedDigit()
+                                .foregroundStyle(Color.sdSubText)
+                            }
+                            .padding(SDSpace.m)
+                            .frame(width: 200, height: 128, alignment: .topLeading)
+                            .sdCard()
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .allowsHitTesting(!isSample)
+                    }
+                }
+                .padding(.horizontal, SDSpace.xl)
+            }
+            .padding(.horizontal, -SDSpace.xl)
         }
     }
 

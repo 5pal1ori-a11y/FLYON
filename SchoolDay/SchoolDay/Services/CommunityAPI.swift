@@ -26,6 +26,8 @@ struct CommunityComment: Decodable, Identifiable, Hashable {
     let created_at: String
     let mine: Bool
     let is_author: Bool
+    /// 답글이면 원래 댓글의 id
+    let parent_id: String?
 }
 
 struct CommunityChannel: Identifiable, Hashable {
@@ -34,10 +36,11 @@ struct CommunityChannel: Identifiable, Hashable {
     let systemImage: String
 
     static let all: [CommunityChannel] = [
-        .init(id: "free", title: "자유", systemImage: "bubble.left"),
+        .init(id: "free", title: "자유게시판", systemImage: "bubble.left"),
         .init(id: "school", title: "학교생활", systemImage: "backpack"),
         .init(id: "study", title: "공부·시험", systemImage: "pencil.and.ruler"),
-        .init(id: "question", title: "질문", systemImage: "questionmark.bubble"),
+        .init(id: "question", title: "질문·답변", systemImage: "questionmark.bubble"),
+        .init(id: "meal", title: "급식 이야기", systemImage: "fork.knife"),
         .init(id: "club", title: "동아리", systemImage: "person.3"),
         .init(id: "lost", title: "분실물", systemImage: "shippingbox"),
     ]

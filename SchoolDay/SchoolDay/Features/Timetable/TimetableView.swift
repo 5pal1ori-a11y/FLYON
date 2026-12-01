@@ -82,6 +82,11 @@ struct TimetableView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: SDSpace.l) {
+                    Text("\(profile.school.name) · \(profile.classLabel)")
+                        .font(.sdSubStrong)
+                        .foregroundStyle(Color.sdSubText)
+                        .padding(.horizontal, SDSpace.xs)
+                        .padding(.top, -SDSpace.s)
                     Picker("보기", selection: $showsWeek) {
                         Text("하루").tag(false)
                         Text("일주일").tag(true)
@@ -459,8 +464,9 @@ private struct PeriodBlockRow: View {
                                 .accessibilityLabel("직접 수정함")
                         }
                     }
-                    if !item.memo.isEmpty {
-                        Text(item.memo)
+                    let extra = [item.room, item.memo].filter { !$0.isEmpty }.joined(separator: " · ")
+                    if !extra.isEmpty {
+                        Text(extra)
                             .font(.sdCaption)
                             .foregroundStyle(isCurrent ? Color.white.opacity(0.85) : Color.sdSecondaryText)
                             .lineLimit(2)

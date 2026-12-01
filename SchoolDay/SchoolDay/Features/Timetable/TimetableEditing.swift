@@ -21,6 +21,7 @@ struct PeriodEditSheet: View {
     @State private var period = 1
     @State private var subject = ""
     @State private var memo = ""
+    @State private var room = ""
     @State private var colorIndex: Int?
     @State private var isLoaded = false
 
@@ -56,9 +57,23 @@ struct PeriodEditSheet: View {
                     .submitLabel(.done)
                     .frame(minHeight: 52)
                 SDMenuDivider(inset: 0)
-                TextField("메모 (준비물, 교실 등)", text: $memo, axis: .vertical)
-                    .lineLimit(1...3)
-                    .frame(minHeight: 52)
+                HStack(spacing: SDSpace.m) {
+                    Image(systemName: "door.left.hand.open")
+                        .foregroundStyle(Color.sdSubText)
+                        .frame(width: 20)
+                    TextField("교실 (예: 2-3, 과학실)", text: $room)
+                        .submitLabel(.done)
+                }
+                .frame(minHeight: 52)
+                SDMenuDivider(inset: 0)
+                HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
+                    Image(systemName: "note.text")
+                        .foregroundStyle(Color.sdSubText)
+                        .frame(width: 20)
+                    TextField("메모 (준비물 등)", text: $memo, axis: .vertical)
+                        .lineLimit(1...3)
+                }
+                .frame(minHeight: 52)
             }
 
             SDFieldGroup(label: "색") {
@@ -98,6 +113,7 @@ struct PeriodEditSheet: View {
             let saved = app.timetableEdit(weekday: target.weekday, period: target.period)
             subject = saved?.subject.isEmpty == false ? (saved?.subject ?? "") : (target.schoolSubject ?? "")
             memo = saved?.memo ?? ""
+            room = saved?.room ?? ""
             colorIndex = saved?.colorIndex
         }
     }
@@ -107,7 +123,8 @@ struct PeriodEditSheet: View {
             TimetableEdit(
                 subject: trimmedSubject,
                 memo: memo.trimmingCharacters(in: .whitespacesAndNewlines),
-                colorIndex: colorIndex
+                colorIndex: colorIndex,
+                room: room.trimmingCharacters(in: .whitespacesAndNewlines)
             ),
             weekday: target.weekday, period: period
         )
@@ -125,7 +142,7 @@ struct PeriodEditSheet: View {
                     .font(.sdBodyStrong)
                     .foregroundStyle(trimmedSubject.isEmpty ? Color.sdSubText : Color.sdText)
                     .lineLimit(1)
-                Text(memo.isEmpty ? app.periodSettings.label(for: period) : memo)
+                Text([app.periodSettings.label(for: period), room].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.sdCaption)
                     .monospacedDigit()
                     .foregroundStyle(Color.sdSecondaryText)
@@ -189,6 +206,7 @@ struct TimetableShareSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var export: Export = .preparing
     @State private var attempt = 0
+    @State private var saveMessage: String?
 
     private var card: TimetableShareCard {
         TimetableShareCard(title: title, days: days, columns: columns, settings: settings)
@@ -226,6 +244,13 @@ struct TimetableShareSheet: View {
                                 Label("이미지로 공유하기", systemImage: "square.and.arrow.up")
                             }
                             .buttonStyle(SDPrimaryButtonStyle())
+                            Button {
+                                saveToPhotos(url)
+                            } label: {
+                                Label(saveMessage ?? "사진에 저장", systemImage: saveMessage == nil ? "arrow.down.to.line" : "checkmark")
+                            }
+                            .buttonStyle(SDSecondaryButtonStyle())
+                            .disabled(saveMessage != nil)
                         case .preparing:
                             Button {} label: {
                                 HStack(spacing: SDSpace.s) {
@@ -262,6 +287,18 @@ struct TimetableShareSheet: View {
             }
         }
         .presentationBackground(Color.sdFill)
+    }
+
+    /// 만든 이미지를 사진 앱에 저장한다. 처음 한 번 "사진에 추가" 권한을 묻는다.
+    private func saveToPhotos(_ url: URL) {
+        guard let image = UIImage(contentsOfFile: url.path) else {
+            saveMessage = nil
+            return
+        }
+        PhotoSaver.shared.save(image) { ok in
+            saveMessage = ok ? "사진에 저장했어요" : nil
+            if !ok { export = .ready(url) }
+        }
     }
 
     /// 카드를 PNG 파일로 저장한다. 첫 렌더가 비어 나오는 경우가 있어 몇 번 다시 시도하고, 끝내 안 되면 실패로 알린다.
@@ -378,5 +415,22 @@ private struct TimetableShareCard: View {
                 .fill(Color(hex: 0xF6F7F9))
                 .frame(maxWidth: .infinity, minHeight: cellHeight, maxHeight: cellHeight)
         }
+    }
+}
+
+/// UIImageWriteToSavedPhotosAlbum 결과를 받는 도우미 (Objective-C 선택자 콜백이 필요하다)
+final class PhotoSaver: NSObject {
+    static let shared = PhotoSaver()
+    private var completion: ((Bool) -> Void)?
+
+    func save(_ image: UIImage, completion: @escaping (Bool) -> Void) {
+        self.completion = completion
+        UIImageWriteToSavedPhotosAlbum(image, self, #selector(finished(_:didFinishSavingWithError:contextInfo:)), nil)
+    }
+
+    @objc private func finished(_ image: UIImage, didFinishSavingWithError error: Error?, contextInfo: UnsafeRawPointer) {
+        let done = completion
+        completion = nil
+        DispatchQueue.main.async { done?(error == nil) }
     }
 }

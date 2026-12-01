@@ -193,7 +193,8 @@ final class AppState {
             guard !subject.isEmpty else { continue }
             result[parts[1]] = DisplayPeriod(
                 period: parts[1], subject: subject, memo: edit.memo,
-                isEdited: original == nil || subject != original?.subject, colorIndex: edit.colorIndex
+                isEdited: original == nil || subject != original?.subject, colorIndex: edit.colorIndex,
+                room: edit.room ?? ""
             )
         }
         return result.values.sorted { $0.period < $1.period }
@@ -221,12 +222,26 @@ final class AppState {
 
     // MARK: 직접 등록한 일정
 
-    func addCustomEvent(date: Date, title: String, note: String) {
+    func addCustomEvent(date: Date, title: String, note: String, kind: EventKind = .personal) {
         let event = SchoolEvent(
             date: SDCalendar.ymd(date), name: title, detail: note,
-            dayType: "", excludedGrades: [], customID: UUID()
+            dayType: "", excludedGrades: [], customID: UUID(), customKind: kind.rawValue
         )
         customEvents.append(event)
+        saveCustomEvents()
+    }
+
+    /// 직접 등록한 일정 수정 (같은 id를 유지한다)
+    func updateCustomEvent(_ event: SchoolEvent, date: Date, title: String, note: String, kind: EventKind) {
+        guard let index = customEvents.firstIndex(where: { $0.id == event.id }) else { return }
+        customEvents[index] = SchoolEvent(
+            date: SDCalendar.ymd(date), name: title, detail: note,
+            dayType: "", excludedGrades: [], customID: event.customID, customKind: kind.rawValue
+        )
+        saveCustomEvents()
+    }
+
+    private func saveCustomEvents() {
         customEvents.sort { ($0.date, $0.name) < ($1.date, $1.name) }
         defaults.set(try? JSONEncoder().encode(customEvents), forKey: Key.customEvents)
     }

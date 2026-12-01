@@ -28,27 +28,27 @@ extension Color {
 
     // 브랜드
     /// 글자·아이콘에 쓰는 블루 (다크에서는 밝게)
-    static let sdPrimary = Color(light: 0x3985F7, dark: 0x6BA6FA)
+    static let sdPrimary = Color(light: 0x3985F7, dark: 0x6EA8FB)
     /// 면을 채우는 블루. 위에 흰 글자가 올라가므로 다크에서도 충분히 진하게 둔다.
-    static let sdHero = Color(light: 0x3985F7, dark: 0x2F6FDB)
-    static let sdPrimarySoft = Color(light: 0xEAF3FF, dark: 0x18263D)
+    static let sdHero = Color(light: 0x3985F7, dark: 0x3478E6)
+    static let sdPrimarySoft = Color(light: 0xEAF2FF, dark: 0x1D2B42)
 
     // 바탕: 화면은 흰색, 카드는 아주 옅은 회색 면. (다크에서는 검정 바탕에 한 단계 밝은 면)
-    static let sdBackground = Color(light: 0xFFFFFF, dark: 0x0E1014)
+    static let sdBackground = Color(light: 0xF5F7FA, dark: 0x16181C)
     /// 카드 면. 밝은 화면에서는 흰 면에 가는 테두리(sdCardBorder)로 구분한다.
-    static let sdSurface = Color(light: 0xFFFFFF, dark: 0x181B21)
-    static let sdCardBorder = Color(light: 0xE6EAF0, dark: 0x272B33)
+    static let sdSurface = Color(light: 0xFFFFFF, dark: 0x212429)
+    static let sdCardBorder = Color(light: 0xE9EDF2, dark: 0x2D3138)
     /// 칩·둥근 버튼·입력칸처럼 살짝 눌린 면
-    static let sdFill = Color(light: 0xF1F3F7, dark: 0x262A32)
-    static let sdSeparator = Color(light: 0xECEFF3, dark: 0x2A2E36)
+    static let sdFill = Color(light: 0xF2F4F7, dark: 0x2B2F36)
+    static let sdSeparator = Color(light: 0xE9EDF2, dark: 0x2D3138)
     /// 설정처럼 목록으로 된 화면의 바탕 (목록 줄은 시스템 기본 면)
-    static let sdGrouped = Color(light: 0xF4F6F9, dark: 0x0E1014)
+    static let sdGrouped = Color(light: 0xF5F7FA, dark: 0x16181C)
 
     // 글자
-    static let sdText = Color(light: 0x20242C, dark: 0xF2F4F7)
-    static let sdSubText = Color(light: 0x8B929E, dark: 0x8D94A0)
+    static let sdText = Color(light: 0x191F28, dark: 0xF2F4F6)
+    static let sdSubText = Color(light: 0x8B95A1, dark: 0x99A2AD)
     /// 본문보다 한 단계 약한 글자 (보조 설명이 아닌 2차 정보)
-    static let sdSecondaryText = Color(light: 0x4E5562, dark: 0xC3C8D1)
+    static let sdSecondaryText = Color(light: 0x4E5968, dark: 0xC5CBD3)
 
     // 의미
     static let sdDanger = Color(light: 0xE5484D, dark: 0xF2686C)
@@ -72,16 +72,16 @@ struct SDTone: Hashable {
 /// 면(fill) 위의 과목명은 항상 본문 글자색(sdText)으로 써서 대비를 확보하고, ink는 교시 번호 같은 강조에만 쓴다.
 enum SubjectColor {
     static let palette: [SDTone] = [
-        SDTone(fillLight: 0xE4EEFF, fillDark: 0x1F2F4D, inkLight: 0x2B62C4, inkDark: 0x9CC2FC), // 블루
-        SDTone(fillLight: 0xDFF4E8, fillDark: 0x1B3830, inkLight: 0x1B7A4B, inkDark: 0x7FDCAD), // 민트
-        SDTone(fillLight: 0xFFECD9, fillDark: 0x40301F, inkLight: 0xA9570F, inkDark: 0xF5BC88), // 피치
-        SDTone(fillLight: 0xECE7FF, fillDark: 0x2E2A4D, inkLight: 0x5B3FCB, inkDark: 0xBDAFFA), // 라벤더
-        SDTone(fillLight: 0xFFE6EF, fillDark: 0x422532, inkLight: 0xB3306B, inkDark: 0xF5A6C8), // 핑크
-        SDTone(fillLight: 0xDCF3F6, fillDark: 0x1A373C, inkLight: 0x0F7281, inkDark: 0x7DD6E2), // 스카이
+        SDTone(fillLight: 0xE4EEFF, fillDark: 0x243553, inkLight: 0x2B62C4, inkDark: 0x9CC2FC), // 블루
+        SDTone(fillLight: 0xDFF4E8, fillDark: 0x203D35, inkLight: 0x1B7A4B, inkDark: 0x7FDCAD), // 민트
+        SDTone(fillLight: 0xFFECD9, fillDark: 0x453424, inkLight: 0xA9570F, inkDark: 0xF5BC88), // 피치
+        SDTone(fillLight: 0xECE7FF, fillDark: 0x332F52, inkLight: 0x5B3FCB, inkDark: 0xBDAFFA), // 라벤더
+        SDTone(fillLight: 0xFFE6EF, fillDark: 0x472A37, inkLight: 0xB3306B, inkDark: 0xF5A6C8), // 핑크
+        SDTone(fillLight: 0xDCF3F6, fillDark: 0x1F3C41, inkLight: 0x0F7281, inkDark: 0x7DD6E2), // 스카이
     ]
 
     /// 일정 구분 등 과목이 아닌 곳에 쓰는 중립 톤
-    static let neutral = SDTone(fillLight: 0xECEFF3, fillDark: 0x272C35, inkLight: 0x566170, inkDark: 0xB4BCC8)
+    static let neutral = SDTone(fillLight: 0xECEFF3, fillDark: 0x2C313A, inkLight: 0x566170, inkDark: 0xB4BCC8)
 
     /// 사용자가 색을 골랐으면 그 색, 아니면 과목명으로 정한 색
     static func tone(index: Int?, subject: String) -> SDTone {
@@ -105,6 +105,8 @@ extension EventKind {
         case .exam: return SubjectColor.palette[3]
         case .event: return SubjectColor.palette[0]
         case .personal: return SubjectColor.palette[5]
+        case .assessment: return SubjectColor.palette[4]
+        case .other: return SubjectColor.neutral
         }
     }
 
