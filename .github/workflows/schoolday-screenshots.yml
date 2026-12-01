@@ -100,7 +100,7 @@ jobs:
           SMALL=$(xcrun simctl list devices available -j | python3 -c "
           import json, sys
           d = json.load(sys.stdin)['devices']
-          c = [x for k, v in d.items() if 'iOS' in k for x in v if ' SE' in x['name'] or '16e' in x['name'] or 'mini' in x['name']]
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and (' SE' in x['name'] or '16e' in x['name'] or 'mini' in x['name'])]
           print(c[-1]['udid'] if c else '')")
           if [ -n "$SMALL" ]; then
             UDID="$SMALL"
