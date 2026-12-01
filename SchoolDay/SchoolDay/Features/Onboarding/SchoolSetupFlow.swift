@@ -73,11 +73,12 @@ private struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            // 앱 아이콘과 같은 브랜드 심볼 (시간표 줄이 쌓여 종이 되는 모양)
+            // 앱 아이콘과 같은 브랜드 로고. 바탕이 밝아 배경과 구분되도록 옅은 테두리를 둔다.
             Image("BrandIcon")
                 .resizable()
                 .frame(width: 72, height: 72)
                 .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.sdSeparator, lineWidth: 1))
                 .padding(.bottom, SDSpace.xxl)
                 .accessibilityHidden(true)
 
