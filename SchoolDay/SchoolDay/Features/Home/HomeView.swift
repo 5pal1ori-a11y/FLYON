@@ -217,6 +217,7 @@ struct HomeView: View {
                                 SDMoreLabel(title: "전체 보기")
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("시간표 전체 보기")
                         }
                         .padding(.horizontal, SDSpace.xs)
                         .padding(.top, SDSpace.s)
@@ -350,6 +351,7 @@ struct HomeView: View {
                     SDMoreLabel(title: "전체 보기")
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("학사 일정 전체 보기")
             }
 
             switch model.events {

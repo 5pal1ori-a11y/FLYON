@@ -48,7 +48,9 @@ final class SchoolDayUITests: XCTestCase {
         app.navigationBars["알림 설정"].buttons.firstMatch.tap()
 
         app.tabBars.buttons["홈"].tap()
-        button(startingWith: "전체 보기").tap()
+        let schedule = app.buttons["학사 일정 전체 보기"]
+        XCTAssertTrue(schedule.waitForExistence(timeout: 10), "홈에 학사 일정 전체 보기가 없음")
+        schedule.tap()
         XCTAssertTrue(app.navigationBars["학사 일정"].waitForExistence(timeout: 10), "홈 → 학사 일정 이동 실패")
     }
 
