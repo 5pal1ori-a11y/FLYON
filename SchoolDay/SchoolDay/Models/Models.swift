@@ -186,7 +186,7 @@ struct PeriodSettings: Codable, Hashable {
     /// 직접 정한 시간이 있으면 그 시간, 없으면 설정에서 계산한 시간
     func range(for item: DisplayPeriod) -> (start: Int, end: Int) {
         if let start = item.customStart, let end = item.customEnd, end > start { return (start, end) }
-        return range(for: item)
+        return range(for: item.period)
     }
 
     func label(for item: DisplayPeriod) -> String {
