@@ -73,11 +73,11 @@ private struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Spacer()
-            Image(systemName: "graduationcap.fill")
-                .font(.system(size: 30))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(Color.sdHero, in: RoundedRectangle(cornerRadius: SDRadius.hero, style: .continuous))
+            // 앱 아이콘과 같은 브랜드 심볼 (시간표 줄이 쌓여 종이 되는 모양)
+            Image("BrandIcon")
+                .resizable()
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
                 .padding(.bottom, SDSpace.xxl)
                 .accessibilityHidden(true)
 
