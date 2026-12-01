@@ -87,4 +87,6 @@ docs/LEGAL.md     출시 전 법적 점검 사항
 
 - 버전 **5.0**. FLYON 앱 레코드(`com.flight.flyon`)의 TestFlight 자리를 다른 앱들과 함께 쓴다. App Store에 정식 출시할 때는 스쿨데이 전용 번들 ID와 앱 레코드가 필요하다.
 - `.github/workflows/schoolday-build-check.yml` — `SchoolDay/**` 가 바뀌면 시뮬레이터용으로 컴파일만 확인한다.
+- `.github/workflows/schoolday-ui-tests.yml` — 시뮬레이터에서 앱을 실제로 눌러 보는 UI 테스트 7개(`SchoolDayUITests/`). 탭 이동, 시간표 수정·저장·되돌리기, 이미지 공유 창, 급식 날짜 변경, 일정 추가·삭제, 알림 켜기, 서버 연결 실패 시 오류 화면. Actions 탭에서 수동 실행.
+- `.github/workflows/schoolday-screenshots.yml` — 전 화면 캡처. 결과는 `schoolday-screenshots` 브랜치.
 - `.github/workflows/testflight-schoolday.yml` — Actions 탭에서 수동 실행. 빌드 번호는 `60000 + 실행 번호`.
