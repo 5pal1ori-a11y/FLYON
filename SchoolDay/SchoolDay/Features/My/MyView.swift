@@ -4,6 +4,7 @@ struct MyView: View {
     let profile: StudentProfile
 
     @Environment(AppState.self) private var app
+    @Environment(CommunityStore.self) private var community
     @State private var isEditingStudent = false
     @State private var isChangingSchool = false
     @State private var isRefreshing = false
@@ -31,6 +32,15 @@ struct MyView: View {
                             SDMenuRow(
                                 systemImage: "clock", title: "수업 시간",
                                 value: "\(app.periodSettings.lessonMinutes)분 수업"
+                            )
+                        }
+                        SDMenuDivider()
+                        NavigationLink {
+                            CommunitySettingsView()
+                        } label: {
+                            SDMenuRow(
+                                systemImage: "bubble.left.and.bubble.right", title: "커뮤니티",
+                                value: community.isJoined ? (community.nickname ?? "") : "시작 전"
                             )
                         }
                         SDMenuDivider()

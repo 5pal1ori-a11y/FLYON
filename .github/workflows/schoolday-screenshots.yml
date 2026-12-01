@@ -23,6 +23,9 @@ jobs:
           cd SchoolDay && xcodegen generate
 
       - name: Build for simulator (Debug, no signing)
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
           set -o pipefail
           xcodebuild build \
@@ -32,6 +35,7 @@ jobs:
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
+            SUPABASE_PROJECT_REF="$SUPABASE_PROJECT_REF" SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
             CODE_SIGNING_ALLOWED=NO | tail -5
 
       - name: Boot simulator and capture
@@ -76,6 +80,7 @@ jobs:
           shoot 13-notifications notifications
           shoot 14-school-info school-info
           shoot 15-my my
+          shoot 16-community community
           MODE=dark
           xcrun simctl ui "$UDID" appearance dark
           shoot 01-home home
@@ -86,6 +91,7 @@ jobs:
           shoot 06-meal-weekly meal-weekly
           shoot 07-timetable-edit timetable-edit
           shoot 08-home-bottom home-bottom
+          shoot 09-community community
           ls -la shots
 
       - name: Push screenshots to schoolday-screenshots branch

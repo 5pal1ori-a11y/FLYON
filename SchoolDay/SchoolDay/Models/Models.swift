@@ -245,7 +245,7 @@ enum Appearance: String, Codable, CaseIterable, Identifiable {
 }
 
 enum AppTab: Hashable {
-    case home, timetable, meal, my
+    case home, timetable, meal, community, my
 }
 
 enum MealMode: String, CaseIterable, Identifiable {

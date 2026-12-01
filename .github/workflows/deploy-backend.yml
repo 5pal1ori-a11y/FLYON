@@ -59,6 +59,7 @@ jobs:
           supabase functions deploy live --project-ref "$PROJECT_REF" --yes
           supabase functions deploy schedule --project-ref "$PROJECT_REF" --yes
           supabase functions deploy tradex-ranking --project-ref "$PROJECT_REF" --yes
+          supabase functions deploy schoolday-community --project-ref "$PROJECT_REF" --yes
           supabase functions deploy collect --project-ref "$PROJECT_REF" --no-verify-jwt --yes
 
       - name: Sync push notification secrets
@@ -96,6 +97,25 @@ jobs:
           else
             echo "AirLabs key not set; schedules stay off"
           fi
+
+      # 스쿨데이 커뮤니티: 임시 키로 테스트 계정을 만들어 가입·글·댓글·추천·신고·차단·탈퇴를 실제로 돌려 본다.
+      # 임시 키는 이 단계에서만 쓰고 끝나면 지운다. 테스트 계정의 글은 실제 사용자에게 보이지 않는다.
+      - name: Test schoolday-community end to end
+        env:
+          ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          TEST_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$TEST_KEY"
+          cleanup() {
+            supabase secrets unset --project-ref "$PROJECT_REF" SCHOOLDAY_TEST_KEY --yes \
+              || (echo y | supabase secrets unset --project-ref "$PROJECT_REF" SCHOOLDAY_TEST_KEY) \
+              || echo "::warning::SCHOOLDAY_TEST_KEY 를 지우지 못했어요. Supabase 대시보드 > Edge Functions > Secrets 에서 지워 주세요."
+          }
+          trap cleanup EXIT
+          supabase secrets set --project-ref "$PROJECT_REF" --yes SCHOOLDAY_TEST_KEY="$TEST_KEY"
+          BASE="https://${PROJECT_REF}.supabase.co/functions/v1/schoolday-community" TEST_KEY="$TEST_KEY" \
+            python3 SchoolDay/server/community_test.py
 
       - name: Smoke test API
         env:

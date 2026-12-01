@@ -12,6 +12,11 @@ targets:
     scheme:
       testTargets:
         - SchoolDayUITests
+    entitlements:
+      path: SchoolDay/SchoolDay.entitlements
+      properties:
+        com.apple.developer.applesignin:   # 커뮤니티 가입 (Apple로 로그인)
+          - Default
     info:
       path: SchoolDay/Info.plist
       properties:
@@ -22,6 +27,9 @@ targets:
         LSApplicationCategoryType: public.app-category.education
         ITSAppUsesNonExemptEncryption: false   # HTTPS 표준 암호화만 사용
         NEISBaseURL: $(NEIS_BASE_URL)
+        SupabaseProjectRef: $(SUPABASE_PROJECT_REF)
+        SupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        SupportEmail: $(SUPPORT_EMAIL)
         CFBundleURLTypes:
           - CFBundleURLName: com.flight.flyon.schoolday
             CFBundleURLSchemes: [schoolday]   # 딥링크 schoolday://home|timetable|meal|schedule|my
@@ -43,6 +51,10 @@ targets:
         # NEIS 인증키는 앱에 넣지 않는다. server/worker.js 프록시(Cloudflare Workers)가 키를 붙여 전달한다.
         # 프록시에 NEIS_KEY 비밀이 등록되기 전에는 요청당 5건까지만 내려온다.
         NEIS_BASE_URL: "https://schoolday-neis.tyopal18.workers.dev/hub"
+        # 커뮤니티 서버(Supabase Edge Function: schoolday-community). 비어 있으면 커뮤니티 탭은 "준비 중"으로 보인다.
+        SUPABASE_PROJECT_REF: ""   # 빌드 시 주입 (GitHub Secrets)
+        SUPABASE_ANON_KEY: ""      # 빌드 시 주입 (공개 anon 키)
+        SUPPORT_EMAIL: ""          # 운영자 문의 주소. 출시 전 반드시 채운다 (docs/LEGAL.md)
 
   # 실제로 화면을 눌러 보는 UI 테스트 (.github/workflows/schoolday-ui-tests.yml)
   SchoolDayUITests:

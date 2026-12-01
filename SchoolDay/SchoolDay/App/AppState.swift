@@ -81,6 +81,7 @@ final class AppState {
             selectedTab = .meal
             mealMode = .weekly
         case "my": selectedTab = .my
+        case "community": selectedTab = .community
         case "schedule", "schedule-add": homePath = [.schedule]
         case "notifications": homePath = [.notifications]
         case "school-info": homePath = [.schoolInfo]
@@ -140,6 +141,7 @@ final class AppState {
         switch url.host {
         case "timetable": selectedTab = .timetable
         case "meal": selectedTab = .meal
+        case "community": selectedTab = .community
         case "my": selectedTab = .my
         case "schedule":
             selectedTab = .home
@@ -253,4 +255,10 @@ enum AppInfo {
     }
 
     static let dataSource = "나이스 교육정보 개방 포털 (open.neis.go.kr)"
+
+    /// 운영자 문의 주소. 빌드 설정 SUPPORT_EMAIL 로 넣는다. (커뮤니티 운영에 필수 — docs/LEGAL.md)
+    static var supportEmail: String? {
+        let value = (Bundle.main.object(forInfoDictionaryKey: "SupportEmail") as? String ?? "").trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? nil : value
+    }
 }

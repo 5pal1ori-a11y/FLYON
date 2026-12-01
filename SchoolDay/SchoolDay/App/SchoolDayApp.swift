@@ -3,11 +3,13 @@ import SwiftUI
 @main
 struct SchoolDayApp: App {
     @State private var app = AppState()
+    @State private var community = CommunityStore()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(app)
+                .environment(community)
                 .preferredColorScheme(app.colorScheme)
                 .tint(Color.sdPrimary)
         }
@@ -71,6 +73,10 @@ struct MainTabView: View {
             MealView(profile: profile)
                 .tabItem { Label("급식", systemImage: "fork.knife") }
                 .tag(AppTab.meal)
+
+            CommunityView(profile: profile)
+                .tabItem { Label("커뮤니티", systemImage: "bubble.left.and.bubble.right.fill") }
+                .tag(AppTab.community)
 
             MyView(profile: profile)
                 .tabItem { Label("MY", systemImage: "person.fill") }
