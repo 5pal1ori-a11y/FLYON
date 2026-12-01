@@ -71,43 +71,59 @@ struct HomeView: View {
     // MARK: 상단
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: SDSpace.s) {
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            // 브랜드 줄: 로고 + 이름, 오른쪽에 알림
             HStack(spacing: SDSpace.s) {
-                NavigationLink(value: HomeRoute.schoolInfo) {
-                    HStack(spacing: SDSpace.s) {
-                        Text(profile.school.name)
-                            .font(.sdCardTitle)
-                            .foregroundStyle(Color.sdText)
-                            .lineLimit(1)
-                        Text(profile.classLabel)
-                            .font(.sdCaptionStrong)
-                            .foregroundStyle(Color.sdPrimary)
-                            .lineLimit(1)
-                            .padding(.horizontal, SDSpace.s)
-                            .padding(.vertical, 3)
-                            .background(Color.sdPrimarySoft, in: Capsule())
-                            .layoutPriority(1)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(profile.school.name) \(profile.classLabel), 학교 정보")
-
+                Image("BrandIcon")
+                    .resizable()
+                    .frame(width: 30, height: 30)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.sdCardBorder, lineWidth: 1))
+                    .accessibilityHidden(true)
+                Text("스쿨데이")
+                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .foregroundStyle(Color.sdPrimary)
                 Spacer(minLength: 0)
-
                 NavigationLink(value: HomeRoute.notifications) {
                     Image(systemName: app.notificationSettings.isAnyEnabled ? "bell.fill" : "bell")
                         .font(.body.weight(.medium))
                         .foregroundStyle(Color.sdText)
                         .frame(width: 40, height: 40)
-                        .background(Color.sdSurface, in: Circle())
+                        .background(Color.sdFill, in: Circle())
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("알림 설정")
             }
+
+            // 학교 띠: 옅은 블루 면에 학교와 학년·반
+            NavigationLink(value: HomeRoute.schoolInfo) {
+                HStack(spacing: SDSpace.s) {
+                    Image(systemName: "building.columns.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.sdPrimary)
+                    Text(profile.school.name)
+                        .font(.sdSubStrong)
+                        .foregroundStyle(Color.sdText)
+                        .lineLimit(1)
+                    Spacer(minLength: SDSpace.s)
+                    Text(profile.classLabel)
+                        .font(.sdSubStrong)
+                        .foregroundStyle(Color.sdPrimary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.sdPrimary.opacity(0.6))
+                }
+                .padding(.horizontal, SDSpace.l)
+                .frame(minHeight: 48)
+                .background(Color.sdPrimarySoft, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(profile.school.name) \(profile.classLabel), 학교 정보")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(SDCalendar.string(today, "M월 d일 EEEE"))
@@ -118,6 +134,7 @@ struct HomeView: View {
                     .foregroundStyle(Color.sdText)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.top, SDSpace.xs)
             .accessibilityElement(children: .combine)
         }
         .padding(.top, SDSpace.xs)
@@ -264,7 +281,7 @@ struct HomeView: View {
                     }
                     tomorrowPreview
                 }
-                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                .sdCard()
             }
         }
     }
@@ -402,7 +419,7 @@ struct HomeView: View {
                             .foregroundStyle(Color.sdSubText.opacity(0.6))
                     }
                     .padding(SDSpace.l)
-                    .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                    .sdCard()
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -438,7 +455,7 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, SDSpace.l)
                 .padding(.vertical, SDSpace.xs)
-                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                .sdCard()
             }
         }
     }
@@ -465,26 +482,29 @@ struct HomeView: View {
     // MARK: ⑤ 바로가기
 
     private var shortcuts: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Button {
-                app.open(.timetable)
-            } label: {
-                ShortcutLabel(title: "전체 시간표", systemImage: "calendar.day.timeline.left")
+        VStack(alignment: .leading, spacing: SDSpace.m) {
+            SDSectionHeader(title: "바로가기")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: SDSpace.m), GridItem(.flexible())], spacing: SDSpace.m) {
+                Button {
+                    app.open(.timetable)
+                } label: {
+                    ShortcutCard(title: "전체 시간표", caption: "이번 주 수업 한눈에", systemImage: "calendar.day.timeline.left")
+                }
+                Button {
+                    app.mealMode = .weekly
+                    app.open(.meal)
+                } label: {
+                    ShortcutCard(title: "주간 급식", caption: "일주일 메뉴 미리 보기", systemImage: "fork.knife")
+                }
+                NavigationLink(value: HomeRoute.schedule) {
+                    ShortcutCard(title: "학사 일정", caption: "시험 · 방학 · 행사", systemImage: "calendar")
+                }
+                NavigationLink(value: HomeRoute.schoolInfo) {
+                    ShortcutCard(title: "학교 정보", caption: "주소 · 연락처", systemImage: "building.columns")
+                }
             }
-            Button {
-                app.mealMode = .weekly
-                app.open(.meal)
-            } label: {
-                ShortcutLabel(title: "주간 급식", systemImage: "fork.knife")
-            }
-            NavigationLink(value: HomeRoute.schedule) {
-                ShortcutLabel(title: "학사 일정", systemImage: "calendar")
-            }
-            NavigationLink(value: HomeRoute.schoolInfo) {
-                ShortcutLabel(title: "학교 정보", systemImage: "building.columns")
-            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
 }
 
@@ -633,7 +653,7 @@ private struct NowBlock: View {
         }
         .padding(SDSpace.xl)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.hero, style: .continuous))
+        .sdCard(radius: SDRadius.hero)
         .accessibilityElement(children: .combine)
     }
 }
@@ -738,20 +758,38 @@ private struct GlanceTile: View {
 
 // MARK: - 바로가기
 
-private struct ShortcutLabel: View {
+private struct ShortcutCard: View {
     let title: String
+    let caption: String
     let systemImage: String
 
     var body: some View {
-        VStack(spacing: SDSpace.s) {
-            SDIconTile(systemImage: systemImage, size: 48)
-            Text(title)
-                .font(.sdCaptionStrong)
-                .foregroundStyle(Color.sdSecondaryText)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 2) {
+                Text(title)
+                    .font(.sdBodyStrong)
+                    .foregroundStyle(Color.sdText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.sdSubText)
+            }
+            Text(caption)
+                .font(.sdCaption)
+                .foregroundStyle(Color.sdSubText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+            HStack {
+                Spacer()
+                SDIconTile(systemImage: systemImage, size: 44)
+            }
+            .padding(.top, SDSpace.s)
         }
-        .frame(maxWidth: .infinity, minHeight: 76)
+        .padding(SDSpace.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sdCard()
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }

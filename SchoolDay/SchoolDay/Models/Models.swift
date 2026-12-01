@@ -114,6 +114,15 @@ struct Meal: Codable, Hashable, Identifiable {
         Array(Set(dishes.flatMap(\.allergens))).sorted()
     }
 
+    /// 식사 종류 아이콘 (아침 해돋이 · 점심 해 · 저녁 달)
+    var systemImage: String {
+        switch typeCode {
+        case 1: return "sunrise"
+        case 3: return "moon.stars"
+        default: return "sun.max"
+        }
+    }
+
     var displayTypeName: String {
         switch typeCode {
         case 1: return "아침"

@@ -30,6 +30,10 @@ enum SDIconStyle {
         "magnifyingglass": ("magnifyingglass", SubjectColor.neutral),
         "square.and.pencil": ("square.and.pencil", SubjectColor.palette[0]),
         "hourglass": ("hourglass", SubjectColor.palette[2]),
+        // 식사 종류
+        "sunrise": ("sunrise.fill", SubjectColor.palette[2]),
+        "sun.max": ("sun.max.fill", SDTone(fillLight: 0xFFF3CC, fillDark: 0x3A3118, inkLight: 0xE0A100, inkDark: 0xF2CC55)),
+        "moon.stars": ("moon.stars.fill", SubjectColor.palette[3]),
         // 커뮤니티 게시판
         "square.grid.2x2": ("square.grid.2x2.fill", SubjectColor.neutral),
         "bubble.left": ("bubble.left.fill", SubjectColor.palette[0]),

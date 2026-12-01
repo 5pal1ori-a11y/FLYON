@@ -261,7 +261,7 @@ struct CommunityView: View {
                                 PostRow(post: post)
                             }
                             .buttonStyle(.plain)
-                            .disabled(isSample)
+                            .allowsHitTesting(!isSample)
                             .task {
                                 if index == model.posts.count - 1 { await model.loadMore(store: store) }
                             }
@@ -297,7 +297,7 @@ struct CommunityView: View {
                     .background(Color.sdHero, in: Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(isSample)
+            .allowsHitTesting(!isSample)
             .padding(.trailing, SDSpace.xl)
             .padding(.bottom, SDSpace.l)
         }
@@ -469,7 +469,7 @@ private struct PostRow: View {
         }
         .padding(SDSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .sdCard()
         .contentShape(Rectangle())
     }
 }

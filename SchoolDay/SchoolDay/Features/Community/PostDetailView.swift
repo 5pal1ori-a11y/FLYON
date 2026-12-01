@@ -155,7 +155,7 @@ struct PostDetailView: View {
         }
         .padding(SDSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .sdCard()
     }
 
     // MARK: 댓글
@@ -187,7 +187,7 @@ struct PostDetailView: View {
                 }
             }
             .padding(.horizontal, SDSpace.l)
-            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            .sdCard()
         }
     }
 

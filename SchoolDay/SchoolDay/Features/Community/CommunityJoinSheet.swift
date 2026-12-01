@@ -147,7 +147,7 @@ struct CommunityJoinSheet: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, SDSpace.xxl)
         .padding(.horizontal, SDSpace.l)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .sdCard()
     }
 
     private func handle(_ result: Result<ASAuthorization, Error>) {

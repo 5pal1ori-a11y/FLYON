@@ -152,7 +152,7 @@ struct ScheduleView: View {
             }
             .padding(.horizontal, SDSpace.s)
             .padding(.vertical, SDSpace.m)
-            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            .sdCard()
 
             legend
         }
@@ -261,7 +261,7 @@ struct ScheduleView: View {
                 }
                 .padding(.horizontal, SDSpace.l)
                 .padding(.vertical, SDSpace.xs)
-                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                .sdCard()
             }
         }
     }

@@ -342,7 +342,7 @@ private struct PeriodBlockRow: View {
                         .monospacedDigit()
                         .foregroundStyle(.white)
                 } else if status == .next {
-                    SDTag(text: "다음", foreground: tone.ink, background: Color.sdSurface.opacity(0.7))
+                    SDTag(text: "다음", foreground: tone.ink, background: Color.white.opacity(0.7))
                 } else if isDone {
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.bold))

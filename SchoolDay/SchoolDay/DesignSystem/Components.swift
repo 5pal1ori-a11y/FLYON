@@ -2,6 +2,18 @@ import SwiftUI
 
 // MARK: - 면
 
+extension View {
+    /// 카드 면: 흰 바탕 + 가는 테두리. 그림자는 쓰지 않는다.
+    func sdCard(radius: CGFloat = SDRadius.card) -> some View {
+        background(Color.sdSurface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.sdCardBorder, lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
+    }
+}
+
 /// 흰 면. 그림자·테두리 없이 배경색 차이로만 구분한다.
 struct SDCard<Content: View>: View {
     var padding: CGFloat = SDSpace.l
@@ -11,7 +23,7 @@ struct SDCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            .sdCard()
     }
 }
 
@@ -133,7 +145,7 @@ struct SDFieldGroup<Content: View>: View {
             }
             VStack(spacing: 0) { content }
                 .padding(.horizontal, SDSpace.l)
-                .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+                .sdCard()
         }
     }
 }
@@ -254,7 +266,7 @@ struct SDChip: View {
                 .foregroundStyle(isSelected ? Color.white : Color.sdSecondaryText)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
-                .background(isSelected ? Color.sdHero : Color.sdSurface, in: Capsule())
+                .background(isSelected ? Color.sdHero : Color.sdFill, in: Capsule())
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -320,7 +332,7 @@ struct SDPeriodBar: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.sdSecondaryText)
                 .frame(width: 36, height: 36)
-                .background(Color.sdSurface, in: Circle())
+                .background(Color.sdFill, in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -329,7 +341,7 @@ struct SDPeriodBar: View {
     }
 }
 
-/// 한 주의 날짜를 한 줄로 고르는 띠 (시간표 5일, 급식 7일)
+/// 한 주의 날짜를 한 줄로 고르는 띠 (시간표 5일, 급식 7일). 선택한 날은 요일과 날짜를 함께 감싼 블루 블록.
 struct SDWeekStrip: View {
     let days: [Date]
     let selected: Date
@@ -338,34 +350,32 @@ struct SDWeekStrip: View {
     let onSelect: (Date) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: SDSpace.xs) {
             ForEach(days, id: \.self) { day in
                 let isSelected = SDCalendar.isSameDay(day, selected)
                 let isToday = SDCalendar.isSameDay(day, Date())
                 let isMarked = marked.contains(SDCalendar.ymd(day))
+                let isSunday = SDCalendar.weekdayIndex(day) == 7
                 Button {
                     onSelect(day)
                 } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 4) {
                         Text(SDCalendar.string(day, "E"))
                             .font(.sdMicro)
-                            .foregroundStyle(isSelected ? Color.sdPrimary : Color.sdSubText)
+                            .foregroundStyle(isSelected ? Color.white.opacity(0.9) : (isSunday ? Color.sdDanger.opacity(0.85) : Color.sdSubText))
                         Text(SDCalendar.string(day, "d"))
-                            .font(.system(.body, design: .rounded, weight: .semibold))
+                            .font(.system(.body, design: .rounded, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(isSelected ? Color.white : (isToday ? Color.sdPrimary : Color.sdText))
-                            .frame(width: 36, height: 36)
-                            .background(isSelected ? Color.sdHero : Color.clear, in: Circle())
-                            .overlay {
-                                if isToday && !isSelected {
-                                    Circle().strokeBorder(Color.sdPrimary.opacity(0.5), lineWidth: 1.5)
-                                }
-                            }
                         Circle()
-                            .fill(isMarked ? Color.sdSubText.opacity(0.7) : Color.clear)
+                            .fill(isMarked ? (isSelected ? Color.white.opacity(0.9) : Color.sdSubText.opacity(0.6)) : Color.clear)
                             .frame(width: 4, height: 4)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 72)
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .background(
+                        isSelected ? Color.sdHero : (isToday ? Color.sdPrimarySoft : Color.clear),
+                        in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -373,9 +383,6 @@ struct SDWeekStrip: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(.vertical, SDSpace.xs)
-        .padding(.horizontal, SDSpace.xs)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
     }
 }
 
@@ -641,7 +648,7 @@ struct EventGroupList: View {
         }
         .padding(.horizontal, SDSpace.l)
         .padding(.vertical, SDSpace.xs)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .sdCard()
     }
 }
 
@@ -683,7 +690,7 @@ struct SDMenuGroup<Content: View>: View {
         VStack(spacing: 0) { content }
             .padding(.horizontal, SDSpace.l)
             .padding(.vertical, SDSpace.xs)
-            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            .sdCard()
     }
 }
 

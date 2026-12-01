@@ -242,7 +242,7 @@ struct MealView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, SDSpace.xxl)
         .padding(.horizontal, SDSpace.l)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .sdCard()
     }
 
     // MARK: 주간
@@ -265,7 +265,7 @@ struct MealView: View {
             }
         }
         .padding(.vertical, SDSpace.xs)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .sdCard()
     }
 }
 
@@ -278,7 +278,8 @@ private struct MealMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: SDSpace.s) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: SDSpace.s) {
+                    SDIconTile(systemImage: meal.systemImage, size: 34, shape: .circle)
                     Text(meal.displayTypeName)
                         .font(.sdSection)
                         .foregroundStyle(Color.sdText)
@@ -291,7 +292,8 @@ private struct MealMenu: View {
                             .foregroundStyle(Color.sdSubText)
                     }
                 }
-                .padding(.bottom, SDSpace.s)
+                .padding(.bottom, SDSpace.m)
+                Rectangle().fill(Color.sdSeparator).frame(height: 1)
 
                 if meal.dishes.isEmpty {
                     Text("메뉴 정보가 없어요").font(.sdBody).foregroundStyle(Color.sdSubText)
@@ -326,7 +328,7 @@ private struct MealMenu: View {
             .padding(.horizontal, SDSpace.l)
             .padding(.top, SDSpace.l)
             .padding(.bottom, SDSpace.s)
-            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            .sdCard()
 
             Text("음식 이름 아래 작은 글씨는 알레르기 유발 식품이에요. 메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
                 .font(.sdCaption)
@@ -354,7 +356,7 @@ private struct MealFacts: View {
                             .foregroundStyle(Color.sdSecondaryText)
                             .padding(.horizontal, SDSpace.m)
                             .frame(minHeight: 30)
-                            .background(Color.sdSurface, in: Capsule())
+                            .background(Color.sdFill, in: Capsule())
                     }
                 }
                 .padding(.horizontal, SDSpace.xs)
@@ -375,7 +377,7 @@ private struct MealFacts: View {
                 }
             }
             .padding(.horizontal, SDSpace.l)
-            .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+            .sdCard()
             .padding(.top, SDSpace.s)
         }
     }

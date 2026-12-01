@@ -174,7 +174,7 @@ struct MyView: View {
             .buttonStyle(SDSecondaryButtonStyle())
         }
         .padding(SDSpace.xl)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.card, style: .continuous))
+        .sdCard()
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

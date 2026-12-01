@@ -105,7 +105,7 @@ struct SchoolSearchView: View {
         .padding(.leading, SDSpace.l)
         .padding(.trailing, model.query.isEmpty ? SDSpace.l : 0)
         .frame(minHeight: 52)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .sdCard(radius: SDRadius.control)
     }
 
     private var filters: some View {
@@ -124,7 +124,7 @@ struct SchoolSearchView: View {
                 .foregroundStyle(Color.sdSecondaryText)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
-                .background(Color.sdSurface, in: Capsule())
+                .background(Color.sdFill, in: Capsule())
                 .frame(minHeight: 44)
             }
             .accessibilityLabel("시도교육청 선택")
@@ -211,7 +211,7 @@ private struct SchoolResultRow: View {
         }
         .padding(SDSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.sdSurface, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .sdCard(radius: SDRadius.control)
         .contentShape(Rectangle())
     }
 }
