@@ -103,7 +103,13 @@ struct ConversationView: View {
         .onAppear {
             guard !started else { return }
             started = true
-            if noticeSeen { begin() } else { phase = .notice }
+            if DebugShot.screen == "talk-notice" {
+                phase = .notice
+            } else if noticeSeen || DebugShot.isActive {
+                begin()
+            } else {
+                phase = .notice
+            }
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
         }
         .onDisappear {
@@ -528,6 +534,11 @@ struct ConversationView: View {
             messages.append(TalkMessage(isUser: false, text: reply.reply, ko: reply.reply_ko))
         }
         if phase == .paused { return }
+        if DebugShot.screen == "talk-correction", userTurns == 0 {
+            phase = .idle
+            send("I want one coffee ice please")
+            return
+        }
         speakLatest(slow: false)
     }
 

@@ -129,6 +129,17 @@ struct OnboardingView: View {
             }
         }
         .background(SayColor.background.ignoresSafeArea())
+        .onAppear {
+            // 스크린샷 모드: `onboarding-<단계>` 로 원하는 단계를 바로 연다.
+            if let screen = DebugShot.screen, screen.hasPrefix("onboarding-"), let wanted = Int(screen.dropFirst(11)) {
+                goal = "travel"
+                selfLevel = 2
+                topics = ["cafe", "travel"]
+                testScore = 3
+                nickname = "Mina"
+                step = min(lastStep, max(0, wanted))
+            }
+        }
     }
 
     private func advance() {

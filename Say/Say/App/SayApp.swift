@@ -17,8 +17,8 @@ struct SayApp: App {
 }
 
 struct RootView: View {
-    @EnvironmentObject private var store: AppStore
-    @EnvironmentObject private var router: Router
+    @EnvironmentObject var store: AppStore
+    @EnvironmentObject var router: Router
 
     var body: some View {
         Group {
@@ -31,6 +31,7 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: store.data.onboarded)
+        .onAppear(perform: openDebugScreen)
         .fullScreenCover(item: $router.session) { session in
             Group {
                 switch session {
@@ -46,6 +47,28 @@ struct RootView: View {
             .environmentObject(router)
             .preferredColorScheme(.light)
             .tint(SayColor.primary)
+        }
+    }
+}
+
+extension RootView {
+    /// 스크린샷 모드에서 지정한 화면으로 바로 이동한다. (릴리스 빌드에서는 아무 일도 하지 않는다)
+    func openDebugScreen() {
+        guard let screen = DebugShot.screen else { return }
+        let course = Course.shared
+        switch screen {
+        case "learn": router.tab = 1
+        case "talk-home": router.tab = 2
+        case "review": router.tab = 3
+        case "profile": router.tab = 4
+        case "talk", "talk-correction", "talk-notice":
+            router.session = .talk(Scenario.find("cafe"), mission: nil)
+        case "review-session":
+            router.session = .review(Array(store.prioritizedReview.prefix(8)))
+        default:
+            if screen.hasPrefix("lesson"), let lesson = course.lesson(id: "2-1-3") {
+                router.session = .lesson(lesson)
+            }
         }
     }
 }

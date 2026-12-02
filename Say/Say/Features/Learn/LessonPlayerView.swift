@@ -108,6 +108,16 @@ struct LessonPlayerView: View {
         case .review(let items): queue = ExerciseBuilder.review(items: items)
         }
         startedAt = Date()
+        if let screen = DebugShot.screen, screen.hasPrefix("lesson-") {
+            let wanted = String(screen.dropFirst(7))
+            if wanted == "complete" {
+                completion = Completion(xp: XP.lesson, bonus: true, accuracy: 92, seconds: 154)
+                return
+            }
+            if let i = queue.firstIndex(where: { $0.kind.rawValue == wanted }) {
+                queue.swapAt(0, i)
+            }
+        }
         if queue.isEmpty {
             router.session = nil
             return

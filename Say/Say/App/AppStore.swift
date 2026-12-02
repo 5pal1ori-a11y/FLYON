@@ -116,7 +116,9 @@ final class AppStore: ObservableObject {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         fileURL = folder.appendingPathComponent("say.json")
-        if let raw = try? Data(contentsOf: fileURL),
+        if DebugShot.isActive {
+            data = DebugShot.sampleData(calendar: Calendar.current) { AppStore.dayFormatter.string(from: $0) }
+        } else if let raw = try? Data(contentsOf: fileURL),
            let decoded = try? JSONDecoder().decode(SaveData.self, from: raw) {
             data = decoded
         } else {
@@ -125,6 +127,7 @@ final class AppStore: ObservableObject {
     }
 
     func save() {
+        if DebugShot.isActive { return }
         if let raw = try? JSONEncoder().encode(data) {
             try? raw.write(to: fileURL, options: .atomic)
         }
