@@ -47,7 +47,7 @@ jobs:
           echo "login with fake token $code"; [ "$code" = "401" ]
 
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # arm64 러너가 혼잡할 때가 많아 Intel 러너를 쓴다
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

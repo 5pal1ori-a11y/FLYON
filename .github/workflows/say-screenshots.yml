@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   shots:
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # arm64 러너가 혼잡할 때가 많아 Intel 러너를 쓴다
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
