@@ -152,6 +152,12 @@ check(o.reply.contains("주간 회의") && o.reply.contains("오전 10시"), "�
 o = run("오늘 내 일정 정리해 줘")
 check(o.names == ["list_calendar_events"] && o.arg("list_calendar_events", "start") == "2026-12-02T00:00:00", "오늘 일정 \(o.names)")
 
+o = run("내일 뭐 있어?")
+check(o.names == ["list_calendar_events"] && o.arg("list_calendar_events", "start") == "2026-12-03T00:00:00", "일정이라는 말 없이 물음 \(o.names)")
+
+o = run("다음 주 일정 보여줘")
+check(o.arg("list_calendar_events", "start") == "2026-12-07T00:00:00" && o.arg("list_calendar_events", "end") == "2026-12-14T00:00:00", "다음 주 \(o.names)")
+
 o = run("이번 주에 해야 할 일들을 정리해 줘")
 check(o.names == ["list_reminders"], "할 일 \(o.names)")
 check(o.reply.contains("보고서 제출"), "할 일 목록")
@@ -163,6 +169,7 @@ o = run("우유 사기 할 일에 추가해 줘")
 check(o.arg("create_reminder", "title") == "우유 사기", "할 일 제목 \(o.arg("create_reminder", "title") ?? "nil")")
 
 o = run("내일 오전 9시에 약 먹으라고 알려 줘")
+check(o.arg("create_reminder", "title") == "약 먹기", "알림 제목 \(o.arg("create_reminder", "title") ?? "nil")")
 check(o.names == ["create_reminder"] && o.arg("create_reminder", "due") == "2026-12-03T09:00:00", "알림 \(o.names) \(o.arg("create_reminder", "due") ?? "nil")")
 
 o = run("일정 추가해 줘")
@@ -244,6 +251,7 @@ check(o.reply.contains("13,836") && o.reply.contains("4,612"), "합계·평균")
 
 o = run("이 자료를 분석해서 보고서로 만들어 줘", attachments: ["doc-2"])
 check(o.names == ["create_document"] && (o.arg("create_document", "content") ?? "").contains("13,836"), "보고서 문서 \(o.names)")
+check(o.arg("create_document", "title") == "2026 매출 데이터 요약 보고서", "보고서 제목 \(o.arg("create_document", "title") ?? "nil")")
 
 o = run("이 문서 영어로 번역해 줘", attachments: ["doc-3"])
 check(o.calls.isEmpty && o.reply.contains("못 해요"), "번역은 못 한다고 말함")

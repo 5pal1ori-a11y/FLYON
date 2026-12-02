@@ -6,7 +6,6 @@ import UserNotifications
 struct IntegrationsScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var refresh = 0
-    @State private var serverOnline: Bool?
     @State private var notifications: UNAuthorizationStatus = .notDetermined
     @State private var detail: PlannedService?
 
@@ -17,13 +16,9 @@ struct IntegrationsScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
                     VStack(spacing: 0) {
-                        SectionTitle(text: "AI").padding(.bottom, 4)
-                        ListRow(symbol: "sparkle", title: "AONE AI", subtitle: "요청을 이해하고 작업을 계획해요") {
-                            switch serverOnline {
-                            case .some(true): StatusBadge(text: "연결됨", tone: .positive)
-                            case .some(false): StatusBadge(text: "연결 안 됨", tone: .negative)
-                            case .none: ProgressView().controlSize(.small)
-                            }
+                        SectionTitle(text: "엔진").padding(.bottom, 4)
+                        ListRow(symbol: "cpu", title: "AONE 엔진", subtitle: "요청 이해와 문서 분석을 이 iPhone 안에서 처리해요. 외부 AI나 서버를 쓰지 않아요") {
+                            StatusBadge(text: "기기 안", tone: .positive)
                         }
                         Divider().overlay(Theme.divider)
                     }
@@ -96,7 +91,6 @@ struct IntegrationsScreen: View {
     private func reload() async {
         notifications = await Notifier.shared.status()
         refresh += 1
-        serverOnline = DebugShot.isActive ? true : await AgentAPI.isReachable()
     }
 
     private func permissionRow(symbol: String, title: String, subtitle: String, permission: DeviceServices.Permission,
@@ -180,10 +174,18 @@ struct PlannedService: Identifiable {
             requirements: ["Slack 앱 등록과 워크스페이스 관리자 승인", "토큰을 안전하게 보관할 서버"],
             alternative: "내용을 복사해 채팅에 붙여 넣으면 요약하거나 답장 초안을 써 드려요."),
         PlannedService(
+            id: "chat", name: "자유 대화 · 일반 지식", symbol: "text.bubble",
+            summary: "아무 질문에나 답하기, 글 지어 쓰기, 번역",
+            explanation: "AONE 엔진은 언어 모델이 아니라, 정해진 종류의 요청을 규칙으로 이해하는 엔진이에요. 그래서 일반 지식 질문, 자유로운 대화, 새 글 짓기, 번역은 하지 못합니다. 문서 요약도 문장을 새로 쓰는 것이 아니라 원문에서 중요한 문장을 골라 보여 주는 방식이에요.",
+            requirements: [
+                "언어 모델: 외부 AI 서비스(유료·서버 전송) 또는 iPhone 내장 모델(지원 기기 한정)",
+            ],
+            alternative: "일정, 할 일, 연락처, 메일 초안, 문서 요약·검색·표 계산, 자동화, 기억은 지금 바로 쓸 수 있어요. 채팅에서 \"뭐 할 수 있어?\"라고 물어보세요."),
+        PlannedService(
             id: "web", name: "웹 검색", symbol: "magnifyingglass",
             summary: "최신 정보 찾아보기",
             explanation: "AONE은 아직 인터넷을 검색할 수 없어요. 뉴스나 실시간 정보는 답하지 못합니다.",
-            requirements: ["검색 서비스 이용 계약(유료)과 서버 연동"],
+            requirements: ["검색 서비스 이용 계약(유료)과 서버 연동", "검색 결과를 읽고 정리할 언어 모델"],
             alternative: "찾은 내용을 붙여 넣거나 파일로 첨부하면 정리해 드려요."),
     ]
 }

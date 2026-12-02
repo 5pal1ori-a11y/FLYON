@@ -128,7 +128,7 @@ enum Brain {
         var intents = analyze(text, context: context, hasDocument: !attachmentIDs.isEmpty)
         // 바로 앞에서 빠진 정보를 물어봤고 이번 말이 그 답이면, 앞 요청과 합쳐서 다시 이해한다.
         if intents.allSatisfy({ $0 == .unknown }), let previousUser, let previousReply, previousReply.hasSuffix(askSuffix) {
-            let merged = analyze(previousUser + " " + text, context: context, hasDocument: !attachmentIDs.isEmpty)
+            let merged = analyze(text + " " + previousUser, context: context, hasDocument: !attachmentIDs.isEmpty)
             if !merged.allSatisfy({ $0 == .unknown }) { intents = merged }
         }
 
@@ -164,7 +164,7 @@ enum Brain {
         let keepWhole = Rx.has("매일|매주|평일|주말마다|마다|[\"“”'‘’]", flat)
         var clauses = [flat]
         if !keepWhole {
-            var marked = Rx.replace("\\s*(?:,|그리고|그\\s*다음에|그런\\s*다음|그\\s*후에)\\s*", in: flat, with: "\u{1}")
+            var marked = Rx.replace("\\s*(?:(?<![0-9]),|,(?![0-9])|그리고|그\\s*다음에|그런\\s*다음|그\\s*후에)\\s*", in: flat, with: "\u{1}")
             marked = Rx.replace("(주고|넣고|보내고|추가하고|등록하고|만들고|찾고|정리하고|요약하고|확인하고|저장하고|잡고)\\s+", in: marked, with: "$1\u{1}")
             clauses = marked.components(separatedBy: "\u{1}").map { Rx.squeeze($0) }.filter { !$0.isEmpty }
         }
@@ -317,7 +317,9 @@ enum Brain {
         let mentionsTodo = has("할\\s*일|해야\\s*할|미리\\s*알림|리마인더|투두|to-?do")
         if has("(?:라고|하라고|으라고|자고)\\s*(?:좀\\s*)?(?:알려|리마인드|말해)"), when.hasTime || when.hasDay {
             var title = Rx.blank(when.consumed, in: clause)
-            title = Rx.replace("(?:라고|하라고|으라고|자고)\\s*(?:좀\\s*)?(?:알려|리마인드|말해)[가-힣\\s]*[.!?~]*$", in: title)
+            title = Rx.replace("으라고\\s*(?:좀\\s*)?(?:알려|리마인드|말해)[가-힣\\s]*[.!?~]*$", in: title, with: "기")
+            title = Rx.replace("하라고\\s*(?:좀\\s*)?(?:알려|리마인드|말해)[가-힣\\s]*[.!?~]*$", in: title, with: "하기")
+            title = Rx.replace("(?:라고|자고)\\s*(?:좀\\s*)?(?:알려|리마인드|말해)[가-힣\\s]*[.!?~]*$", in: title)
             title = cleanTitle(title)
             return .createReminder(title: title.isEmpty ? "알림" : title, due: moment ?? when.day)
         }
@@ -351,6 +353,12 @@ enum Brain {
         }
         if mentionsSchedule, has(listVerbs) || has("\\?$") || !when.isEmpty {
             let range = KoreanDate.range(when, calendar: calendar) ?? inheritedDay.map { dayRange(for: $0, context: context) } ?? dayRange(offset: 0, context: context)
+            return .listEvents(start: range.start, end: range.end, label: range.label)
+        }
+
+        // ── "내일 뭐 있어?" 처럼 일정이라는 말 없이 묻는 경우
+        if !when.isEmpty, has("뭐\\s*(?:있|해|하지)|비어|한가|바빠|약속\\s*있") {
+            let range = KoreanDate.range(when, calendar: calendar) ?? dayRange(offset: 0, context: context)
             return .listEvents(start: range.start, end: range.end, label: range.label)
         }
 
@@ -552,7 +560,7 @@ enum Brain {
                 var name = title
                 if fromAttachment, let document = targets.first {
                     content = reportContent(for: document)
-                    if name == "새 문서" || name.count < 3 { name = "\(document.title) 요약 보고서" }
+                    if name == "새 문서" || name.count < 6 { name = "\(document.title) 요약 보고서" }
                 } else if fromAttachment {
                     return .done("어떤 문서로 만들지 알 수 없어요. 파일을 첨부한 뒤 다시 요청해 주세요.")
                 } else {

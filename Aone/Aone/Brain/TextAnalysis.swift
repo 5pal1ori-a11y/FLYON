@@ -46,7 +46,7 @@ enum TextAnalysis {
         text.components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }
             .map(stem)
-            .filter { $0.count >= 2 && !stopwords.contains($0) && Int($0) == nil }
+            .filter { $0.count >= 2 && !stopwords.contains($0) && !$0.contains(where: \.isNumber) }
     }
 
     // MARK: 요약

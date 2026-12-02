@@ -14,7 +14,6 @@ struct ChatScreen: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var importing = false
     @State private var notice: String?
-    @State private var serverOnline: Bool?
     @State private var openDocument: StoredDocument?
     @FocusState private var inputFocused: Bool
 
@@ -27,7 +26,7 @@ struct ChatScreen: View {
                 if let conversation, !conversation.items.isEmpty {
                     MessageList(conversation: conversation, isRunning: isRunningHere, openDocument: { openDocument = $0 })
                 } else {
-                    HomeIntro(serverOnline: serverOnline) { prompt in
+                    HomeIntro { prompt in
                         submit(prompt)
                     }
                 }
@@ -85,9 +84,6 @@ struct ChatScreen: View {
                 Button("확인", role: .cancel) {}
             } message: {
                 Text(notice ?? "")
-            }
-            .task {
-                if DebugShot.isActive { serverOnline = true } else { serverOnline = await AgentAPI.isReachable() }
             }
             .onChange(of: store.chatRequest) { _, request in handle(request) }
             .onAppear {
@@ -191,7 +187,6 @@ struct ChatScreen: View {
 
 private struct HomeIntro: View {
     @EnvironmentObject private var store: AppStore
-    let serverOnline: Bool?
     let onPick: (String) -> Void
 
     private struct Suggestion: Identifiable {
@@ -215,10 +210,10 @@ private struct HomeIntro: View {
                     Text(greeting)
                         .font(.aoneTitle)
                         .foregroundStyle(Theme.ink)
-                    Text("말씀하시면 일정, 할 일, 문서, 메일 초안까지 직접 처리합니다.")
+                    Text("말씀하시면 일정, 할 일, 문서, 메일 초안까지 이 iPhone 안에서 직접 처리합니다.")
                         .font(.aoneCallout)
                         .foregroundStyle(Theme.secondary)
-                    statusBadge
+                    StatusBadge(text: "기기 안에서 동작 · 외부 AI 없음", tone: .positive)
                 }
                 .padding(.top, 36)
 
@@ -261,13 +256,6 @@ private struct HomeIntro: View {
         return name.isEmpty ? "무엇을 도와드릴까요?" : "\(name) 님,\n무엇을 도와드릴까요?"
     }
 
-    @ViewBuilder private var statusBadge: some View {
-        switch serverOnline {
-        case .some(true): StatusBadge(text: "AI 연결됨", tone: .positive)
-        case .some(false): StatusBadge(text: "AI 서버에 연결할 수 없음", tone: .negative)
-        case .none: StatusBadge(text: "AI 연결 확인 중")
-        }
-    }
 }
 
 // MARK: 대화
