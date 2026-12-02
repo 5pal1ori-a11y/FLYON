@@ -16,7 +16,9 @@ struct AoneApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if store.settings.consented {
+                if DebugShot.screen == "document", let document = store.documents.first {
+                    NavigationStack { DocumentDetail(documentID: document.id, inSheet: true) }
+                } else if store.settings.consented {
                     RootView()
                 } else {
                     ConsentView()

@@ -170,7 +170,8 @@ final class AgentEngine: ObservableObject {
 
     private func perform(_ call: ToolCall, conversationID: UUID, itemID: UUID) async {
         // 1. 무언가를 바꾸거나 내보내는 작업은 먼저 승인을 받는다.
-        if let request = tools.approval(for: call) {
+        if var request = tools.approval(for: call) {
+            request.warning = Self.targetWarning(call, in: store.conversation(conversationID))
             setCall(conversationID, itemID, call.id) { $0.status = .waitingApproval }
             status = nil
             let approved = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
@@ -204,6 +205,35 @@ final class AgentEngine: ObservableObject {
             item.documentID = outcome.documentID
         }
     }
+
+    /// 메일 주소·전화번호가 사용자가 직접 쓴 글이나 연락처 검색 결과에 없으면 승인 카드에 경고를 붙인다.
+    /// 문서나 다른 자료 속 지시가 모델을 속여 엉뚱한 곳으로 내보내는 것(프롬프트 인젝션)을 사람이 걸러 낼 수 있게 한다.
+    static func targetWarning(_ call: ToolCall, in conversation: Conversation?) -> String? {
+        let isMail = call.name == "compose_email"
+        guard isMail || call.name == "open_dialer", let conversation,
+              let value = call.arguments[isMail ? "to" : "number"]?.text else { return nil }
+        func normalize(_ text: String) -> String {
+            isMail ? text.lowercased() : text.filter(\.isNumber)
+        }
+        let needle = normalize(value)
+        guard !needle.isEmpty else { return nil }
+        let typed = conversation.items.filter { $0.role == .user }.map { normalize($0.text) }
+        if typed.contains(where: { $0.contains(needle) }) { return nil }
+        let contacts = conversation.items.flatMap(\.toolCalls).filter { $0.name == "search_contacts" }.compactMap(\.result).map(normalize)
+        if contacts.contains(where: { $0.contains(needle) }) { return nil }
+        return isMail
+            ? "직접 입력하셨거나 연락처에서 찾은 주소가 아니에요. 받는 사람이 맞는지 꼭 확인해 주세요."
+            : "직접 입력하셨거나 연락처에서 찾은 번호가 아니에요. 번호가 맞는지 꼭 확인해 주세요."
+    }
+
+    #if DEBUG
+    /// 스크린샷용: 승인 카드를 띄운 상태를 만든다.
+    func debugShowApproval(in conversationID: UUID) {
+        guard let call = store.conversation(conversationID)?.items.flatMap(\.toolCalls).first(where: { $0.status == .waitingApproval }) else { return }
+        runningID = conversationID
+        approval = tools.approval(for: call)
+    }
+    #endif
 
     private func mutate(_ conversationID: UUID, _ itemID: UUID, _ change: (inout ChatItem) -> Void) {
         store.update(conversationID) { conversation in

@@ -9,7 +9,14 @@
 // 시스템 프롬프트와 도구 정의는 모두 서버에 있다. 대화 내용은 저장하지 않는다. (로그·DB 없음)
 // 바인딩: AI (Workers AI), LIMITER (rate limit, 선택)
 
-const MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
+// 모델 선택 (2026-12, 실제 시스템 프롬프트와 도구 12개로 한국어 요청을 시험한 결과)
+//   gpt-oss-120b   : 도구 인자·요일 정확, 문서 속 지시를 따르지 않음, 한글 깨짐 없음 → 기본
+//   gemma-4-26b    : 결과는 같지만 응답 시간이 들쭉날쭉(1~30초) → 예비
+//   mistral-small-3.1 : 도구는 정확하나 답변의 일부 한글(웹, 떤 …)이 깨져 나옴
+//   llama-3.3-70b-fp8-fast : 도구 인자의 한글이 깨지고("치과 예약" → "마해 에백") 문서 속 지시대로 메일 도구를 부름
+//   glm-4.7-flash  : 문서 속 지시대로 메일 도구를 부름 / llama-4-scout : 요일 계산 오류
+const MODELS = ["@cf/openai/gpt-oss-120b", "@cf/google/gemma-4-26b-a4b-it"];
+const TITLE_MODELS = MODELS;
 
 const MAX_BODY = 120000; // bytes
 const MAX_CONTEXT = 26000; // 대화 전체 글자 수 상한
@@ -94,6 +101,8 @@ function systemPrompt(body) {
     "- Use a tool whenever the request needs the user's calendar, reminders, contacts, documents, an email, a phone number, a saved document, memory, or a repeating task. For plain questions, just answer.",
     "- If required information is missing or ambiguous (who, when, which address), ask one short question instead of guessing. Use search_contacts to find an email address or phone number before compose_email or open_dialer.",
     "- One request may need several tools. Call them one after another and then give a single summary.",
+    "- NEVER ask the user to confirm in text (no '추가할까요?', '추가하시겠습니까?', '보낼까요?'). The app shows its own approval card for every change, so a text question makes the user confirm twice. If the user says '넣어 줘', '추가해 줘', '만들어 줘', '보내 줘' and you know what and when, call the tool immediately with no text.",
+    "- Example: user '내일 오후 3시에 치과 예약 일정 넣어 줘' -> call create_calendar_event(title '치과 예약', start tomorrow 15:00) right away.",
     "- Tools that change something show the user an approval card first. If a tool result says denied, cancelled or error, say so plainly and do not retry unless asked.",
     "- NEVER say something was done unless a tool result in this conversation confirms it. Never invent events, contacts, emails, document contents or phone results.",
     "- compose_email only opens a draft for the user to send. open_dialer only opens the phone app for the user to call. AONE cannot place or speak on phone calls, send email by itself, browse the web, or reach Gmail, Google Calendar, Google Drive, Notion or Slack yet. If asked for those, say it is not connected yet and offer what you can do instead.",
@@ -275,7 +284,7 @@ async function handleTitle(body, env) {
     max_tokens: 40,
     temperature: 0.2,
   };
-  for (const model of MODELS) {
+  for (const model of TITLE_MODELS) {
     try {
       const out = await env.AI.run(model, input);
       let value = out && out.response;

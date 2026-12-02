@@ -90,7 +90,12 @@ struct ChatScreen: View {
                 if DebugShot.isActive { serverOnline = true } else { serverOnline = await AgentAPI.isReachable() }
             }
             .onChange(of: store.chatRequest) { _, request in handle(request) }
-            .onAppear { handle(store.chatRequest) }
+            .onAppear {
+                handle(store.chatRequest)
+                #if DEBUG
+                if DebugShot.screen == "chat-approval", let id = store.currentConversationID { engine.debugShowApproval(in: id) }
+                #endif
+            }
         }
     }
 
@@ -502,6 +507,14 @@ private struct ApprovalCard: View {
                         Text(line.value).font(.aoneCallout).foregroundStyle(Theme.ink).lineLimit(6)
                     }
                 }
+            }
+            if let warning = request.warning {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle")
+                    Text(warning)
+                }
+                .font(.aoneCaption)
+                .foregroundStyle(Theme.negative)
             }
             HStack(spacing: 10) {
                 Button("취소") { engine.resolveApproval(false) }.buttonStyle(SecondaryButtonStyle())

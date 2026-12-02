@@ -111,9 +111,6 @@ struct DocumentsScreen: View {
             } message: {
                 Text(notice ?? "")
             }
-            .onAppear {
-                if DebugShot.screen == "document", path.isEmpty, let first = store.documents.first { path = [first.id] }
-            }
         }
     }
 

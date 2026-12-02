@@ -52,6 +52,8 @@ struct ApprovalRequest: Identifiable, Equatable {
     let title: String
     let lines: [Line]
     let confirm: String
+    /// 한 번 더 확인이 필요한 점 (예: 출처를 알 수 없는 메일 주소)
+    var warning: String?
 }
 
 struct ToolOutcome {
