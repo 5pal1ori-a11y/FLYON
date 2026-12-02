@@ -54,6 +54,14 @@ enum DebugShot {
         data.answersByKind = ["word": 12, "order": 10, "listen": 10, "blank": 8, "speak": 8]
         data.missesByKind = ["order": 4, "speak": 2]
         data.achievements = ["first_lesson": Date(), "first_talk": Date()]
+        data.recent = [
+            RecentRecord(id: UUID(), title: "고르고 물어보기", kind: "lesson", xp: 20, date: Date()),
+            RecentRecord(id: UUID(), title: "발음 연습 5문장", kind: "pronunciation", xp: 10, date: Date()),
+            RecentRecord(id: UUID(), title: "AI 회화 · 카페 주문", kind: "talk", xp: 30, date: Date().addingTimeInterval(-86400)),
+        ]
+        data.pronunciation = [80, 100, 75, 60, 100]
+        data.reports = [ReportRecord(grammar: 62, vocabulary: 55, naturalness: 58, date: Date())]
+        data.wordLevels = ["recommend": 1]
         return data
     }
 }

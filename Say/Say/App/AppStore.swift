@@ -39,6 +39,23 @@ struct CorrectionRecord: Codable, Identifiable {
     var date: Date
 }
 
+/// 최근 학습 기록 한 건
+struct RecentRecord: Codable, Identifiable {
+    var id: UUID
+    var title: String
+    var kind: String   // lesson | review | talk | pronunciation | drill
+    var xp: Int
+    var date: Date
+}
+
+/// 회화 분석 점수 기록
+struct ReportRecord: Codable {
+    var grammar: Int
+    var vocabulary: Int
+    var naturalness: Int
+    var date: Date
+}
+
 struct SaveData: Codable {
     var onboarded = false
     var nickname = ""
@@ -71,6 +88,14 @@ struct SaveData: Codable {
     var reminderOn = false
     var reminderHour = 19
     var reminderMinute = 0
+
+    // 아래는 나중에 추가한 항목. 이전 버전의 저장 파일도 읽을 수 있게 모두 옵셔널로 둔다.
+    var avatar: Int?
+    var wordLevels: [String: Int]?      // 저장한 단어의 복습 단계: 0 새 단어, 1 익히는 중, 2 외움
+    var pronunciation: [Int]?           // 최근 발음 연습 점수 (0...100)
+    var recent: [RecentRecord]?
+    var reports: [ReportRecord]?
+    var streakReminderOn: Bool?
 }
 
 struct Achievement: Identifiable {
@@ -215,7 +240,124 @@ final class AppStore: ObservableObject {
         }
         checkAchievements()
         save()
+        refreshStreakReminder()
         return bonus
+    }
+
+    // MARK: - 주간 목표 · 최근 기록 · 달력
+
+    /// 주간 목표: 하루 목표를 일주일에 5번 채우는 양
+    var weeklyGoalXP: Int { goalXP * 5 }
+    var weeklyGoalProgress: Double { min(1, Double(weeklyXP) / Double(max(1, weeklyGoalXP))) }
+
+    var recent: [RecentRecord] { data.recent ?? [] }
+
+    func addRecent(title: String, kind: String, xp: Int) {
+        var list = data.recent ?? []
+        list.insert(RecentRecord(id: UUID(), title: title, kind: kind, xp: xp, date: Date()), at: 0)
+        data.recent = Array(list.prefix(20))
+        save()
+    }
+
+    var talkedToday: Bool {
+        recent.contains { $0.kind == "talk" && key($0.date) == todayKey }
+    }
+
+    /// 그 달에 학습한 날 수와 모은 XP
+    func monthStats(_ month: Date) -> (days: Int, xp: Int) {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM"
+        let prefix = f.string(from: month)
+        var days = 0
+        var xp = 0
+        for (day, value) in data.xpByDay where day.hasPrefix(prefix) && value > 0 {
+            days += 1
+            xp += value
+        }
+        return (days, xp)
+    }
+
+    func refreshStreakReminder() {
+        if data.streakReminderOn == true {
+            Reminder.scheduleStreak(studiedToday: studiedToday, streak: streak)
+        }
+    }
+
+    // MARK: - 프로필
+
+    static let avatarColors: [Color] = [
+        Color(hex: 0x2457F5), Color(hex: 0x27B77A), Color(hex: 0xFFB547),
+        Color(hex: 0xE5484D), Color(hex: 0x7C5CFC), Color(hex: 0x191B23),
+    ]
+
+    var avatarColor: Color {
+        let index = data.avatar ?? 0
+        return AppStore.avatarColors[min(max(0, index), AppStore.avatarColors.count - 1)]
+    }
+
+    // MARK: - 단어 복습 단계 · 발음 · 회화 분석
+
+    func wordLevel(_ word: SavedWord) -> Int { data.wordLevels?[word.id] ?? 0 }
+
+    func setWordLevel(_ word: SavedWord, _ level: Int) {
+        var levels = data.wordLevels ?? [:]
+        levels[word.id] = min(2, max(0, level))
+        data.wordLevels = levels
+        save()
+    }
+
+    func recordPronunciation(_ score: Int) {
+        var list = data.pronunciation ?? []
+        list.insert(score, at: 0)
+        data.pronunciation = Array(list.prefix(30))
+        save()
+    }
+
+    func recordReport(_ report: TutorReport) {
+        var list = data.reports ?? []
+        list.insert(ReportRecord(grammar: report.grammar, vocabulary: report.vocabulary, naturalness: report.naturalness, date: Date()), at: 0)
+        data.reports = Array(list.prefix(20))
+        save()
+    }
+
+    struct Skill: Identifiable {
+        let id: String
+        let name: String
+        let score: Int?      // nil 이면 아직 기록이 부족하다
+        let basis: String
+    }
+
+    /// 영역별 수준. 각각 어떤 기록으로 계산했는지 함께 보여 준다.
+    var skills: [Skill] {
+        let reports = data.reports ?? []
+        func average(_ values: [Int]) -> Int? {
+            values.isEmpty ? nil : values.reduce(0, +) / values.count
+        }
+        let pronunciation = data.pronunciation ?? []
+        var solved = 0
+        var missed = 0
+        for (kind, total) in data.answersByKind {
+            solved += total
+            missed += data.missesByKind[kind] ?? 0
+        }
+        let totalWords = max(1, Course.shared.allWords.count)
+        return [
+            Skill(id: "grammar", name: "문법", score: average(reports.map { $0.grammar }), basis: "AI 회화 분석 \(reports.count)회"),
+            Skill(id: "natural", name: "자연스러움", score: average(reports.map { $0.naturalness }), basis: "AI 회화 분석 \(reports.count)회"),
+            Skill(id: "pron", name: "발음", score: average(pronunciation), basis: "발음 연습 \(pronunciation.count)문장"),
+            Skill(id: "vocab", name: "어휘", score: data.learnedWords.isEmpty ? nil : min(100, data.learnedWords.count * 100 / totalWords), basis: "배운 단어 \(data.learnedWords.count)/\(totalWords)개"),
+            Skill(id: "quiz", name: "문제 정답률", score: solved >= 5 ? (solved - missed) * 100 / solved : nil, basis: "푼 문제 \(solved)개"),
+        ]
+    }
+
+    /// 회화 교정에서 유형별로 몇 번 틀렸는지 (많은 순)
+    var grammarStats: [(name: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for record in data.corrections { counts[record.tag, default: 0] += 1 }
+        return counts
+            .map { (name: AppStore.tagNames[$0.key] ?? "그 밖의 표현", count: $0.value) }
+            .sorted { $0.count > $1.count }
     }
 
     var league: League {
@@ -408,6 +550,10 @@ final class AppStore: ObservableObject {
         "listen": "듣기",
         "blank": "빈칸 채우기",
         "speak": "발음",
+        "meaning": "문장 이해",
+        "translate": "영어로 쓰기",
+        "answer": "직접 답하기",
+        "fix": "문장 고치기",
     ]
 
     var insights: [Insight] {
@@ -451,9 +597,15 @@ enum Session: Identifiable {
     case lesson(Lesson)
     case review([ReviewItem])
     case talk(Scenario, mission: Lesson?)
+    case drill([CorrectionRecord])
+    case pronunciation
+    case flashcards
 
     var id: String {
         switch self {
+        case .drill: return "drill"
+        case .pronunciation: return "pronunciation"
+        case .flashcards: return "flashcards"
         case .lesson(let lesson): return "lesson-" + lesson.id
         case .review: return "review"
         case .talk(let scenario, _): return "talk-" + scenario.id
@@ -465,9 +617,19 @@ final class Router: ObservableObject {
     @Published var session: Session?
     @Published var tab: Int = 0
 
+    // 다음에 시작할 AI 회화의 설정 (자유 회화 주제, 역할 바꾸기)
+    var talkTopic = ""
+    var talkSwap = false
+
+    func startTalk(_ scenario: Scenario, topic: String = "", swap: Bool = false, mission: Lesson? = nil) {
+        talkTopic = topic
+        talkSwap = swap
+        session = .talk(scenario, mission: mission)
+    }
+
     func start(_ lesson: Lesson) {
         if lesson.kind == .mission {
-            session = .talk(Scenario.find(lesson.scenarioID), mission: lesson)
+            startTalk(Scenario.find(lesson.scenarioID), mission: lesson)
         } else {
             session = .lesson(lesson)
         }

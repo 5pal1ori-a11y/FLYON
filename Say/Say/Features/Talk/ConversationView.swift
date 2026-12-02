@@ -34,6 +34,7 @@ private struct TalkSummary {
     let xp: Int
     let bonus: Bool
     let corrections: [CorrectionRecord]
+    let wordsPerTurn: Int
 }
 
 struct ConversationView: View {
@@ -45,7 +46,11 @@ struct ConversationView: View {
 
     let scenario: Scenario
     let mission: Lesson?
+    var topic: String = ""
+    var swap: Bool = false
 
+    @State private var report: TutorReport? = nil
+    @State private var reportFailed = false
     @State private var messages: [TalkMessage] = []
     @State private var suggestions: [TutorSuggestion] = []
     @State private var phase: TalkPhase = .loading
@@ -74,7 +79,7 @@ struct ConversationView: View {
         ZStack {
             SayColor.background.ignoresSafeArea()
             if let summary {
-                TalkSummaryView(scenario: scenario, summary: summary, isMission: mission != nil) {
+                TalkSummaryView(scenario: scenario, summary: summary, isMission: mission != nil, report: report, reportFailed: reportFailed) {
                     router.session = nil
                 }
                 .transition(.opacity)
@@ -192,7 +197,7 @@ struct ConversationView: View {
                 Text(scenario.title)
                     .font(SayFont.bodyBold)
                     .foregroundStyle(SayColor.text)
-                Text(mission != nil ? "미션 · \(min(userTurns, 3))/3" : "\(scenario.partner) · Level \(level)")
+                Text(subtitle)
                     .font(SayFont.small)
                     .foregroundStyle(SayColor.sub)
             }
@@ -268,6 +273,13 @@ struct ConversationView: View {
                     .multilineTextAlignment(.center)
             }
         }
+    }
+
+    private var subtitle: String {
+        if mission != nil { return "미션 · \(min(userTurns, 3))/3" }
+        if swap, let roles = Scenario.swappable[scenario.id] { return "내 역할: \(roles.0) · AI: \(roles.1)" }
+        if scenario.id == "free" { return topic.isEmpty ? "주제 자유 · Level \(level)" : "주제: \(topic)" }
+        return "\(scenario.partner) · Level \(level)"
     }
 
     private var isFailed: Bool {
@@ -510,9 +522,11 @@ struct ConversationView: View {
         let history = messages.suffix(14).map { TutorTurn(role: $0.isUser ? "user" : "assistant", text: $0.text) }
         let scenarioID = scenario.id
         let currentLevel = level
+        let chosenTopic = topic
+        let swapped = swap
         Task {
             do {
-                let reply = try await TutorAPI.chat(scenario: scenarioID, level: currentLevel, history: Array(history))
+                let reply = try await TutorAPI.chat(scenario: scenarioID, level: currentLevel, history: Array(history), topic: chosenTopic, swap: swapped)
                 await MainActor.run { receive(reply) }
             } catch let error as TutorError {
                 await MainActor.run { phase = .failed(error.message) }
@@ -534,9 +548,19 @@ struct ConversationView: View {
             messages.append(TalkMessage(isUser: false, text: reply.reply, ko: reply.reply_ko))
         }
         if phase == .paused { return }
-        if DebugShot.screen == "talk-correction", userTurns == 0 {
+        if DebugShot.screen == "talk-correction" || DebugShot.screen == "talk-report", userTurns == 0 {
             phase = .idle
             send("I want one coffee ice please")
+            return
+        }
+        if DebugShot.screen == "talk-report" {
+            if userTurns == 1 {
+                phase = .idle
+                send("Big one. And I want eat cake too.")
+                return
+            }
+            userTurns = 3
+            end()
             return
         }
         phase = .idle
@@ -629,8 +653,35 @@ struct ConversationView: View {
         }
         let seconds = max(1, activeSeconds)
         let outcome = store.finishTalk(turns: userTurns, seconds: seconds, corrections: corrections, missionLesson: mission)
+        let userTexts = messages.filter { $0.isUser }.map { $0.text }
+        let words = userTexts.reduce(0) { $0 + TextTools.tokens($1).count }
+        if outcome.xp > 0 {
+            store.addRecent(title: "AI 회화 · \(scenario.title)", kind: "talk", xp: outcome.xp)
+        }
         withAnimation(.easeInOut(duration: 0.3)) {
-            summary = TalkSummary(turns: userTurns, seconds: seconds, xp: outcome.xp, bonus: outcome.bonus, corrections: corrections)
+            summary = TalkSummary(
+                turns: userTurns, seconds: seconds, xp: outcome.xp, bonus: outcome.bonus, corrections: corrections,
+                wordsPerTurn: userTexts.isEmpty ? 0 : Int((Double(words) / Double(userTexts.count)).rounded())
+            )
+        }
+        // 두 번 이상 말했으면 AI 에게 대화 전체 분석을 받는다.
+        guard userTexts.count >= 2, TutorAPI.isConfigured else {
+            reportFailed = true
+            return
+        }
+        let history = messages.suffix(24).map { TutorTurn(role: $0.isUser ? "user" : "assistant", text: $0.text) }
+        let scenarioID = scenario.id
+        let currentLevel = level
+        Task {
+            let result = try? await TutorAPI.report(scenario: scenarioID, level: currentLevel, history: Array(history))
+            await MainActor.run {
+                if let result {
+                    store.recordReport(result)
+                    withAnimation(.easeInOut(duration: 0.3)) { report = result }
+                } else {
+                    reportFailed = true
+                }
+            }
         }
     }
 }
@@ -741,12 +792,16 @@ private struct TranscriptSheet: View {
     }
 }
 
-// MARK: - 대화 정리
+// MARK: - 대화 정리와 분석
 
 private struct TalkSummaryView: View {
+    @StateObject private var speaker = Speaker()
+
     let scenario: Scenario
     let summary: TalkSummary
     let isMission: Bool
+    let report: TutorReport?
+    let reportFailed: Bool
     let done: () -> Void
 
     var body: some View {
@@ -779,14 +834,41 @@ private struct TalkSummaryView: View {
                             .foregroundStyle(SayColor.primary)
                     }
 
+                    analysis
+
+                    if let report, !report.expressions.isEmpty {
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            SectionTitle(title: "다음에 써 볼 표현")
+                            ForEach(report.expressions) { item in
+                                HStack(spacing: Space.m) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.en)
+                                            .font(SayFont.bodyBold)
+                                            .foregroundStyle(SayColor.text)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Text(item.ko)
+                                            .font(SayFont.caption)
+                                            .foregroundStyle(SayColor.sub)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    Spacer(minLength: Space.s)
+                                    CircleIconButton(icon: "speaker.wave.2.fill", size: 36, tint: SayColor.primary, background: SayColor.light) {
+                                        speaker.speak(item.en)
+                                    }
+                                }
+                                .padding(.vertical, Space.xs)
+                            }
+                        }
+                    }
+
                     VStack(alignment: .leading, spacing: Space.m) {
-                        SectionTitle(title: "문장 교정", trailing: "\(summary.corrections.count)개")
-                        if summary.corrections.isEmpty {
-                            Text(summary.turns > 0 ? "교정할 문장이 없었어요. 잘했어요!" : "아직 말한 문장이 없어요.")
+                        SectionTitle(title: "개선할 문장", trailing: "\(improvements.count)개")
+                        if improvements.isEmpty {
+                            Text(summary.turns > 0 ? "고칠 문장이 없었어요. 잘했어요!" : "아직 말한 문장이 없어요.")
                                 .font(SayFont.body)
                                 .foregroundStyle(SayColor.sub)
                         }
-                        ForEach(summary.corrections) { record in
+                        ForEach(improvements) { record in
                             CorrectionRow(record: record)
                         }
                     }
@@ -798,6 +880,79 @@ private struct TalkSummaryView: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .pagePadding()
                 .padding(.bottom, Space.l)
+        }
+        .onDisappear { speaker.stop() }
+    }
+
+    /// 대화 중 받은 교정에, 대화 전체 분석에서 새로 나온 문장을 더한다.
+    private var improvements: [CorrectionRecord] {
+        var list = summary.corrections
+        for item in report?.improve ?? [] where !list.contains(where: { $0.said.lowercased() == item.said.lowercased() }) {
+            list.append(CorrectionRecord(id: UUID(), said: item.said, better: item.better, note: item.note_ko, tag: "other", date: Date()))
+        }
+        return list
+    }
+
+    @ViewBuilder
+    private var analysis: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "AI 대화 분석")
+            if let report {
+                scoreRow("문법 정확도", report.grammar)
+                scoreRow("어휘 활용", report.vocabulary)
+                scoreRow("문장 자연스러움", report.naturalness)
+                HStack {
+                    Text("대화 참여도")
+                        .font(SayFont.bodyBold)
+                        .foregroundStyle(SayColor.text)
+                    Spacer()
+                    Text("\(summary.turns)번 · 한 번에 평균 \(summary.wordsPerTurn)단어")
+                        .font(SayFont.caption)
+                        .foregroundStyle(SayColor.sub)
+                }
+                if !report.summary_ko.isEmpty {
+                    Text(report.summary_ko)
+                        .font(SayFont.body)
+                        .foregroundStyle(SayColor.text)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(Space.l)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(SayColor.light)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                }
+                Text("점수는 AI가 대화 글자를 보고 매긴 참고용이에요. 발음은 회화에서 측정하지 않고, 발음 연습에서 따로 확인해요.")
+                    .font(SayFont.small)
+                    .foregroundStyle(SayColor.sub)
+                    .lineSpacing(3)
+            } else if reportFailed {
+                Text(summary.turns >= 2 ? "지금은 분석을 불러오지 못했어요." : "두 번 이상 말하면 AI가 대화를 분석해 드려요.")
+                    .font(SayFont.body)
+                    .foregroundStyle(SayColor.sub)
+            } else {
+                HStack(spacing: Space.m) {
+                    ProgressView()
+                    Text("AI가 대화를 분석하고 있어요")
+                        .font(SayFont.body)
+                        .foregroundStyle(SayColor.sub)
+                }
+            }
+        }
+    }
+
+    private func scoreRow(_ name: String, _ value: Int) -> some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(name)
+                    .font(SayFont.bodyBold)
+                    .foregroundStyle(SayColor.text)
+                Spacer()
+                Text("\(value)")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(SayColor.primary)
+                    .monospacedDigit()
+            }
+            SayProgressBar(value: Double(value) / 100, height: 8)
         }
     }
 

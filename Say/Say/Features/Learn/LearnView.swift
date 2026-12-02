@@ -41,7 +41,7 @@ struct LearnView: View {
                 }
             }
             .environmentObject(store)
-            .presentationDetents([.height(320)])
+            .presentationDetents([.height(380)])
             .presentationDragIndicator(.visible)
         }
     }
@@ -197,6 +197,12 @@ private struct LessonSheet: View {
                 StatPill(icon: "bolt.fill", text: "+\(lesson.kind == .mission ? XP.talk : XP.lesson) XP")
                 if done { StatPill(icon: "checkmark", text: "완료", tint: SayColor.success) }
             }
+            if !lesson.goal.isEmpty {
+                Label(lesson.goal, systemImage: "target")
+                    .font(SayFont.bodyBold)
+                    .foregroundStyle(SayColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(detail)
                 .font(SayFont.body)
                 .foregroundStyle(SayColor.sub)
@@ -215,7 +221,7 @@ private struct LessonSheet: View {
     private var detail: String {
         switch lesson.kind {
         case .normal:
-            return "표현 \(lesson.phrases.count)개와 단어 \(lesson.words.count)개를 듣고, 만들고, 직접 말해 봐요."
+            return "단어 \(lesson.words.count)개 → 표현 \(lesson.phrases.count)개 듣기 → 문장 만들기 → 영어로 쓰기 → 따라 말하기 순서로 진행해요."
         case .bonus:
             return "이 챕터에서 배운 표현을 섞어서 다시 풀어 봐요."
         case .mission:

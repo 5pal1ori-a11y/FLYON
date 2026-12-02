@@ -83,6 +83,14 @@ jobs:
           shoot 17-talk-correction talk-correction 22
           shoot 18-review review
           shoot 19-profile profile
+          shoot 20-lesson-meaning lesson-meaning
+          shoot 21-lesson-translate lesson-translate
+          shoot 22-lesson-answer lesson-answer
+          shoot 23-talk-free talk-free
+          shoot 24-talk-role talk-role
+          shoot 25-talk-report talk-report 40
+          shoot 26-pronunciation pronunciation
+          shoot 27-flashcards flashcards
           ls -la shots
 
       - name: Push screenshots to say-screenshots branch

@@ -31,6 +31,15 @@ jobs:
             -H 'content-type: application/json' -d '{"word":"recommend","sentence":"What do you recommend?"}')
           echo "define $code"; cat define.json; echo
           [ "$code" = "200" ]
+          code=$(curl -sS -m 60 -o grade.json -w "%{http_code}" -X POST "$base/grade" \
+            -H 'content-type: application/json' -d '{"mode":"translate","ko":"이거 입어 봐도 돼요?","target":"Can I try this on?","answer":"May I try it on"}')
+          echo "grade $code"; cat grade.json; echo
+          [ "$code" = "200" ]
+          code=$(curl -sS -m 60 -o report.json -w "%{http_code}" -X POST "$base/report" \
+            -H 'content-type: application/json' \
+            -d '{"scenario":"cafe","level":2,"history":[{"role":"assistant","text":"Hi! What would you like to drink?"},{"role":"user","text":"I want one coffee ice please"},{"role":"assistant","text":"Sure! What size?"},{"role":"user","text":"Big one. And I want eat cake too."}]}')
+          echo "report $code"; cat report.json; echo
+          [ "$code" = "200" ]
 
   build:
     runs-on: macos-latest

@@ -8,9 +8,17 @@ enum ExerciseKind: String, Codable {
     case listen   // C. 듣고 고르기
     case blank    // 빈칸 채우기
     case speak    // D. 따라 말하기
+    case meaning    // 영어 문장 이해 (뜻 고르기)
+    case translate  // 한국어를 영어로 쓰기
+    case answer     // 질문에 직접 영어로 답하기
+    case fix        // 틀렸던 문장 고치기 (문법 연습)
 
     var title: String {
         switch self {
+        case .meaning: return "문장의 뜻을 고르세요"
+        case .translate: return "영어로 써 보세요"
+        case .answer: return "질문에 영어로 답해 보세요"
+        case .fix: return "문장을 올바르게 고쳐 보세요"
         case .word: return "알맞은 뜻을 고르세요"
         case .order: return "영어 문장을 완성하세요"
         case .listen: return "들은 문장을 고르세요"
@@ -74,6 +82,35 @@ enum TextTools {
         return Double(table[a.count][b.count]) / Double(b.count)
     }
 
+    /// 목표 문장의 단어마다 말한 문장에 순서대로 들어 있는지 (발음 연습의 단어별 표시용)
+    static func matchedFlags(spoken: String, target: String) -> [Bool] {
+        let a = normalized(spoken)
+        let words = tokens(target)
+        let b = words.map { normalized($0).joined(separator: " ") }
+        var flags = Array(repeating: false, count: b.count)
+        guard !a.isEmpty, !b.isEmpty else { return flags }
+        var table = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in 1...a.count {
+            for j in 1...b.count {
+                table[i][j] = a[i - 1] == b[j - 1] ? table[i - 1][j - 1] + 1 : max(table[i - 1][j], table[i][j - 1])
+            }
+        }
+        var i = a.count
+        var j = b.count
+        while i > 0, j > 0 {
+            if a[i - 1] == b[j - 1] {
+                flags[j - 1] = true
+                i -= 1
+                j -= 1
+            } else if table[i - 1][j] >= table[i][j - 1] {
+                i -= 1
+            } else {
+                j -= 1
+            }
+        }
+        return flags
+    }
+
     /// 목표 문장에서 말하지 못한 단어
     static func missedWords(spoken: String, target: String) -> [String] {
         let said = Set(normalized(spoken))
@@ -125,11 +162,18 @@ enum ExerciseBuilder {
         for phrase in phrases.suffix(2) {
             result.append(order(phrase, pool: chapterPhrases))
         }
-        if let first = phrases.first {
-            result.append(blank(first, words: lesson.words, pool: wordPool))
+        if phrases.count > 1 {
+            result.append(meaning(phrases[1], pool: chapterPhrases))
+        }
+        if let last = phrases.last {
+            result.append(translate(last))
         }
         for phrase in phrases.shuffled().prefix(2) {
             result.append(speak(phrase))
+        }
+        // 레슨에 질문 문장이 있으면 직접 답해 보는 문제로 마무리한다.
+        if let question = phrases.first(where: { $0.en.hasSuffix("?") }) {
+            result.append(answer(question))
         }
         return result
     }
@@ -218,6 +262,34 @@ enum ExerciseBuilder {
             }
         }
         return Exercise(kind: .blank, source: phrase, prompt: prompt, options: options.shuffled(), answer: target, tiles: [])
+    }
+
+    static func meaning(_ phrase: Phrase, pool: [Phrase]) -> Exercise {
+        var options = [phrase.ko]
+        for candidate in pool.shuffled() where options.count < 3 {
+            if !options.contains(candidate.ko) { options.append(candidate.ko) }
+        }
+        return Exercise(kind: .meaning, source: phrase, prompt: phrase.en, options: options.shuffled(), answer: phrase.ko, tiles: [])
+    }
+
+    static func translate(_ phrase: Phrase) -> Exercise {
+        Exercise(kind: .translate, source: phrase, prompt: phrase.ko, options: [], answer: phrase.en, tiles: [])
+    }
+
+    static func answer(_ question: Phrase) -> Exercise {
+        Exercise(kind: .answer, source: question, prompt: question.en, options: [], answer: "", tiles: [])
+    }
+
+    /// 회화에서 교정받은 문장으로 만드는 문법 연습: 틀렸던 문장을 보고 올바른 문장을 배열한다.
+    static func drill(_ records: [CorrectionRecord]) -> [Exercise] {
+        var result: [Exercise] = []
+        for record in records {
+            let phrase = Phrase(en: record.better, ko: record.note)
+            let base = order(phrase, pool: Course.shared.allPhrases)
+            guard base.tiles.count >= 3 else { continue }
+            result.append(Exercise(kind: .fix, source: phrase, prompt: record.said, options: [], answer: base.answer, tiles: base.tiles))
+        }
+        return result
     }
 
     static func speak(_ phrase: Phrase) -> Exercise {

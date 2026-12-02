@@ -17,7 +17,7 @@ extension Color {
 enum SayColor {
     static let primary = Color(hex: 0x2457F5)
     static let deep = Color(hex: 0x173BCB)
-    static let light = Color(hex: 0xEAF0FF)
+    static let light = Color(hex: 0xEDF2FF)
     static let background = Color.white
     static let surface = Color(hex: 0xF6F7FA)
     static let line = Color(hex: 0xE6E8EE)

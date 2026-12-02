@@ -10,6 +10,7 @@ struct ProfileView: View {
     @State private var showReset = false
     @State private var showLegal = false
     @State private var reminderDenied = false
+    @State private var month = Date()
 
     private let dayLabels = ["월", "화", "수", "목", "금", "토", "일"]
 
@@ -19,6 +20,7 @@ struct ProfileView: View {
                 profileHeader
                 statsGrid
                 weekSection
+                calendarSection
                 leagueSection
                 badgeSection
                 goalSection
@@ -31,16 +33,11 @@ struct ProfileView: View {
         }
         .background(SayColor.background)
         .statusBarCover()
-        .alert("닉네임 바꾸기", isPresented: $editingName) {
-            TextField("닉네임", text: $nameDraft)
-            Button("저장") {
-                let trimmed = nameDraft.trimmingCharacters(in: .whitespaces)
-                if !trimmed.isEmpty {
-                    store.data.nickname = String(trimmed.prefix(12))
-                    store.save()
-                }
-            }
-            Button("취소", role: .cancel) {}
+        .sheet(isPresented: $editingName) {
+            ProfileEditSheet(name: nameDraft)
+                .environmentObject(store)
+                .presentationDetents([.height(360)])
+                .presentationDragIndicator(.visible)
         }
         .confirmationDialog("모든 학습 기록을 지울까요?", isPresented: $showReset, titleVisibility: .visible) {
             Button("모두 지우기", role: .destructive) {
@@ -64,7 +61,7 @@ struct ProfileView: View {
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Color.white)
                 .frame(width: 68, height: 68)
-                .background(SayColor.brandGradient)
+                .background(store.avatarColor)
                 .clipShape(Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(store.data.nickname)
@@ -79,7 +76,7 @@ struct ProfileView: View {
                 nameDraft = store.data.nickname
                 editingName = true
             }
-            .accessibilityLabel("닉네임 바꾸기")
+            .accessibilityLabel("프로필 수정")
         }
     }
 
@@ -267,6 +264,20 @@ struct ProfileView: View {
                 .font(SayFont.bodyBold)
                 .foregroundStyle(SayColor.text)
             }
+            Toggle(isOn: Binding(
+                get: { store.data.streakReminderOn == true },
+                set: { setStreakReminder($0) }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("연속 학습 지키기 알림")
+                        .font(SayFont.bodyBold)
+                        .foregroundStyle(SayColor.text)
+                    Text("그날 학습을 안 했을 때만 밤 9시에 알려 드려요.")
+                        .font(SayFont.small)
+                        .foregroundStyle(SayColor.sub)
+                }
+            }
+            .tint(SayColor.primary)
             if reminderDenied {
                 Text("알림 권한이 꺼져 있어요. 설정 앱에서 SAY! 알림을 허용해 주세요.")
                     .font(SayFont.caption)
@@ -299,6 +310,104 @@ struct ProfileView: View {
                     Reminder.schedule(hour: store.data.reminderHour, minute: store.data.reminderMinute)
                 }
             }
+        }
+    }
+
+    private func setStreakReminder(_ on: Bool) {
+        if !on {
+            store.data.streakReminderOn = false
+            store.save()
+            Reminder.cancelStreak()
+            return
+        }
+        Task {
+            let granted = await Reminder.requestPermission()
+            await MainActor.run {
+                reminderDenied = !granted
+                store.data.streakReminderOn = granted
+                store.save()
+                store.refreshStreakReminder()
+            }
+        }
+    }
+
+    // MARK: - 학습 달력
+
+    private var calendarSection: some View {
+        let calendar: Calendar = {
+            var value = Calendar.current
+            value.firstWeekday = 2
+            return value
+        }()
+        let start = calendar.date(from: calendar.dateComponents([.year, .month], from: month)) ?? month
+        let dayCount = calendar.range(of: .day, in: .month, for: start)?.count ?? 30
+        let leading = (calendar.component(.weekday, from: start) + 5) % 7
+        let stats = store.monthStats(start)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+        let isThisMonth = calendar.isDate(start, equalTo: Date(), toGranularity: .month)
+        return VStack(alignment: .leading, spacing: Space.m) {
+            HStack {
+                Text("학습 달력")
+                    .font(SayFont.heading)
+                    .foregroundStyle(SayColor.text)
+                Spacer()
+                CircleIconButton(icon: "chevron.left", size: 32) {
+                    month = calendar.date(byAdding: .month, value: -1, to: start) ?? month
+                }
+                .accessibilityLabel("이전 달")
+                Text("\(calendar.component(.year, from: start))년 \(calendar.component(.month, from: start))월")
+                    .font(SayFont.bodyBold)
+                    .foregroundStyle(SayColor.text)
+                    .monospacedDigit()
+                CircleIconButton(icon: "chevron.right", size: 32) {
+                    month = calendar.date(byAdding: .month, value: 1, to: start) ?? month
+                }
+                .disabled(isThisMonth)
+                .opacity(isThisMonth ? 0.4 : 1)
+                .accessibilityLabel("다음 달")
+            }
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(dayLabels, id: \.self) { label in
+                    Text(label)
+                        .font(SayFont.small)
+                        .foregroundStyle(SayColor.sub)
+                }
+                ForEach(0..<(leading + dayCount), id: \.self) { cell in
+                    if cell < leading {
+                        Color.clear.frame(height: 36)
+                    } else {
+                        let day = cell - leading + 1
+                        let date = calendar.date(byAdding: .day, value: day - 1, to: start) ?? start
+                        let xp = store.xp(on: date)
+                        let reached = xp >= store.goalXP
+                        let isToday = store.key(date) == store.todayKey
+                        Text("\(day)")
+                            .font(.system(size: 14, weight: isToday ? .bold : .medium))
+                            .foregroundStyle(reached ? Color.white : xp > 0 ? SayColor.primary : SayColor.sub)
+                            .frame(width: 36, height: 36)
+                            .background(reached ? SayColor.primary : xp > 0 ? SayColor.light : Color.clear)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(isToday ? SayColor.primary : Color.clear, lineWidth: 1.5))
+                            .accessibilityLabel("\(day)일 \(xp) XP")
+                    }
+                }
+            }
+            HStack(spacing: Space.s) {
+                StatPill(icon: "calendar", text: "학습 \(stats.days)일")
+                StatPill(icon: "bolt.fill", text: "\(stats.xp) XP")
+                Spacer()
+                legend(SayColor.primary, "목표 달성")
+                legend(SayColor.light, "학습")
+            }
+        }
+    }
+
+    private func legend(_ color: Color, _ label: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 10, height: 10)
+            Text(label)
+                .font(SayFont.small)
+                .foregroundStyle(SayColor.sub)
         }
     }
 
@@ -345,6 +454,62 @@ struct ProfileView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+    }
+}
+
+/// 프로필 수정: 닉네임과 프로필 색
+private struct ProfileEditSheet: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State var name: String
+    @State private var color = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xl) {
+            Text("프로필 수정")
+                .font(SayFont.title)
+                .foregroundStyle(SayColor.text)
+            TextField("닉네임 (12자까지)", text: $name)
+                .font(SayFont.bodyBold)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(.horizontal, Space.l)
+                .frame(height: 52)
+                .background(SayColor.surface)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+            HStack(spacing: Space.m) {
+                ForEach(AppStore.avatarColors.indices, id: \.self) { i in
+                    Button {
+                        color = i
+                    } label: {
+                        Circle()
+                            .fill(AppStore.avatarColors[i])
+                            .frame(width: 40, height: 40)
+                            .overlay(
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(Color.white)
+                                    .opacity(color == i ? 1 : 0)
+                            )
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel("프로필 색 \(i + 1)")
+                }
+            }
+            Spacer(minLength: 0)
+            Button("저장") {
+                let trimmed = name.trimmingCharacters(in: .whitespaces)
+                if !trimmed.isEmpty { store.data.nickname = String(trimmed.prefix(12)) }
+                store.data.avatar = color
+                store.save()
+                dismiss()
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(Space.page)
+        .padding(.top, Space.l)
+        .onAppear { color = store.data.avatar ?? 0 }
     }
 }
 

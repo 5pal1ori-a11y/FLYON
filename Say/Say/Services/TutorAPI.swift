@@ -29,6 +29,29 @@ struct TutorDefinition: Codable {
     let example_ko: String
 }
 
+struct TutorImprove: Codable, Identifiable {
+    let said: String
+    let better: String
+    let note_ko: String
+    var id: String { said + better }
+}
+
+/// 회화가 끝난 뒤 AI 가 매긴 분석
+struct TutorReport: Codable {
+    let grammar: Int
+    let vocabulary: Int
+    let naturalness: Int
+    let summary_ko: String
+    let improve: [TutorImprove]
+    let expressions: [TutorSuggestion]
+}
+
+struct TutorGrade: Codable {
+    let correct: Bool
+    let better: String
+    let note_ko: String
+}
+
 struct TutorTurn: Codable {
     let role: String   // "assistant" | "user"
     let text: String
@@ -63,6 +86,16 @@ enum TutorAPI {
         let scenario: String
         let level: Int
         let history: [TutorTurn]
+        let topic: String
+        let swap: Bool
+    }
+
+    private struct GradeBody: Codable {
+        let mode: String
+        let ko: String
+        let target: String
+        let question: String
+        let answer: String
     }
 
     private struct DefineBody: Codable {
@@ -70,8 +103,22 @@ enum TutorAPI {
         let sentence: String
     }
 
-    static func chat(scenario: String, level: Int, history: [TutorTurn]) async throws -> TutorReply {
-        try await post("chat", body: ChatBody(scenario: scenario, level: level, history: history))
+    static func chat(scenario: String, level: Int, history: [TutorTurn], topic: String = "", swap: Bool = false) async throws -> TutorReply {
+        try await post("chat", body: ChatBody(scenario: scenario, level: level, history: history, topic: topic, swap: swap))
+    }
+
+    static func report(scenario: String, level: Int, history: [TutorTurn]) async throws -> TutorReport {
+        try await post("report", body: ChatBody(scenario: scenario, level: level, history: history, topic: "", swap: false))
+    }
+
+    /// 한국어 문장을 영어로 옮긴 답을 채점한다.
+    static func gradeTranslation(ko: String, target: String, answer: String) async throws -> TutorGrade {
+        try await post("grade", body: GradeBody(mode: "translate", ko: ko, target: target, question: "", answer: answer))
+    }
+
+    /// 영어 질문에 직접 쓴 답을 채점한다.
+    static func gradeAnswer(question: String, answer: String) async throws -> TutorGrade {
+        try await post("grade", body: GradeBody(mode: "answer", ko: "", target: "", question: question, answer: answer))
     }
 
     static func define(word: String, sentence: String) async throws -> TutorDefinition {
@@ -128,5 +175,35 @@ enum Reminder {
 
     static func cancel() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+    }
+
+    // 연속 학습 지키기 알림: 오늘 학습을 안 했으면 오늘 밤 9시, 했으면 내일 밤 9시에 한 번 울린다.
+    // 앱을 열거나 학습할 때마다 다시 예약한다.
+    private static let streakID = "say.streak.reminder"
+
+    static func scheduleStreak(studiedToday: Bool, streak: Int) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [streakID])
+        let calendar = Calendar.current
+        var day = Date()
+        var components = calendar.dateComponents([.year, .month, .day], from: day)
+        components.hour = 21
+        components.minute = 0
+        if studiedToday || (calendar.date(from: components) ?? day) <= Date() {
+            day = calendar.date(byAdding: .day, value: 1, to: day) ?? day
+            components = calendar.dateComponents([.year, .month, .day], from: day)
+            components.hour = 21
+            components.minute = 0
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "SAY!"
+        content.body = streak > 0 ? "\(streak)일 연속 학습이 이어지고 있어요. 오늘도 한 문장만 말해 볼까요?" : "오늘 한 문장만 말해도 연속 학습이 시작돼요."
+        content.sound = .default
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        center.add(UNNotificationRequest(identifier: streakID, content: content, trigger: trigger))
+    }
+
+    static func cancelStreak() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [streakID])
     }
 }

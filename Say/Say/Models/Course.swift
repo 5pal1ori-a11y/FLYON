@@ -23,6 +23,7 @@ struct Lesson: Identifiable, Hashable {
     let phrases: [Phrase]
     let words: [Phrase]
     let scenarioID: String?
+    var goal: String = ""
 
     static func == (lhs: Lesson, rhs: Lesson) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -98,6 +99,7 @@ final class Course {
     //   # 1 | Beginner | 입문          레벨
     //   ## 첫 만남 | friends           챕터 (| 뒤는 AI 대화 미션 상황)
     //   ### 인사하기                   레슨
+    //   > 처음 만난 사람과 인사한다     학습 목표
     //   Hello. | 안녕하세요.           표현
     //   + hello=안녕하세요; ...        단어
     //
@@ -105,6 +107,7 @@ final class Course {
 
     private struct RawLesson {
         var title: String
+        var goal: String = ""
         var phrases: [Phrase] = []
         var words: [Phrase] = []
     }
@@ -148,7 +151,9 @@ final class Course {
                 let c = raw[raw.count - 1].chapters.count - 1
                 guard !raw[raw.count - 1].chapters[c].lessons.isEmpty else { continue }
                 let l = raw[raw.count - 1].chapters[c].lessons.count - 1
-                if line.hasPrefix("+ ") {
+                if line.hasPrefix("> ") {
+                    raw[raw.count - 1].chapters[c].lessons[l].goal = String(line.dropFirst(2))
+                } else if line.hasPrefix("+ ") {
                     for pair in line.dropFirst(2).components(separatedBy: ";") {
                         let kv = pair.components(separatedBy: "=").map { $0.trimmingCharacters(in: .whitespaces) }
                         if kv.count == 2, !kv[0].isEmpty {
@@ -174,7 +179,7 @@ final class Course {
                     lessons.append(Lesson(
                         id: "\(chapterID)-\(li + 1)", title: lesson.title, kind: .normal, level: level.id,
                         chapterID: chapterID, chapterTitle: chapter.title,
-                        phrases: lesson.phrases, words: lesson.words, scenarioID: nil
+                        phrases: lesson.phrases, words: lesson.words, scenarioID: nil, goal: lesson.goal
                     ))
                 }
                 let chapterPhrases = chapter.lessons.flatMap { $0.phrases }
@@ -219,7 +224,22 @@ struct Scenario: Identifiable, Hashable {
         Scenario(id: "interview", title: "면접", subtitle: "자주 나오는 면접 질문", icon: "person.crop.rectangle.fill", partner: "면접관"),
     ]
 
+    /// 주제 제한 없는 자유 회화 (목록에는 넣지 않는다)
+    static let free = Scenario(id: "free", title: "자유 회화", subtitle: "원하는 주제로 이야기하기", icon: "bubble.left.and.bubble.right.fill", partner: "AI 파트너")
+
+    /// 역할극: 내가 직원·면접관 역할을 맡을 수 있는 상황과 역할 이름 (내 역할, AI 역할)
+    static let swappable: [String: (String, String)] = [
+        "cafe": ("바리스타", "손님"),
+        "restaurant": ("서버", "손님"),
+        "travel": ("현지 가이드", "여행객"),
+        "airport": ("체크인 직원", "여행객"),
+        "hotel": ("프런트 직원", "투숙객"),
+        "shopping": ("매장 직원", "손님"),
+        "interview": ("면접관", "지원자"),
+    ]
+
     static func find(_ id: String?) -> Scenario {
-        all.first { $0.id == id } ?? all[0]
+        if id == "free" { return free }
+        return all.first { $0.id == id } ?? all[0]
     }
 }

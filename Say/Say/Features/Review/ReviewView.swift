@@ -20,6 +20,8 @@ struct ReviewView: View {
 
                 recommended
 
+                skillSection
+
                 if !store.insights.isEmpty {
                     VStack(alignment: .leading, spacing: Space.m) {
                         SectionTitle(title: "학습 분석")
@@ -128,9 +130,16 @@ struct ReviewView: View {
 
     private var savedWords: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            SectionTitle(title: "저장한 단어", trailing: store.data.savedWords.isEmpty ? nil : "\(store.data.savedWords.count)개")
+            SectionTitle(title: "단어장", trailing: store.data.savedWords.isEmpty ? nil : "\(store.data.savedWords.count)개 · 외움 \(store.data.savedWords.filter { store.wordLevel($0) >= 2 }.count)개")
+            if !store.data.savedWords.isEmpty {
+                Button("플래시카드로 복습 · +\(XP.review) XP") {
+                    router.session = .flashcards
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .padding(.vertical, Space.xs)
+            }
             if store.data.savedWords.isEmpty {
-                Text("AI 회화 중 모르는 단어를 누르면 저장할 수 있어요.")
+                Text("AI 회화에서 모르는 단어를 누르거나, 단어 문제를 푼 뒤 '단어장'을 누르면 저장돼요.")
                     .font(SayFont.body)
                     .foregroundStyle(SayColor.sub)
                     .padding(.top, Space.xs)
@@ -145,6 +154,12 @@ struct ReviewView: View {
                             Text(word.ko)
                                 .font(SayFont.body)
                                 .foregroundStyle(SayColor.primary)
+                            if store.wordLevel(word) >= 2 {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(SayColor.success)
+                                    .accessibilityLabel("외운 단어")
+                            }
                         }
                         if !word.example.isEmpty {
                             Text(word.example)
@@ -168,13 +183,61 @@ struct ReviewView: View {
         }
     }
 
-    private var correctionSection: some View {
+    // MARK: - 나의 수준
+
+    private var skillSection: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            SectionTitle(title: "회화 교정 기록", trailing: store.data.corrections.isEmpty ? nil : "최근 \(min(store.data.corrections.count, 5))개")
+            SectionTitle(title: "나의 수준", trailing: "Level \(store.currentLevel)")
+            ForEach(store.skills) { skill in
+                VStack(spacing: 6) {
+                    HStack {
+                        Text(skill.name)
+                            .font(SayFont.bodyBold)
+                            .foregroundStyle(SayColor.text)
+                        Text(skill.basis)
+                            .font(SayFont.small)
+                            .foregroundStyle(SayColor.sub)
+                        Spacer()
+                        Text(skill.score.map { "\($0)" } ?? "기록 부족")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(skill.score == nil ? SayColor.locked : SayColor.primary)
+                            .monospacedDigit()
+                    }
+                    SayProgressBar(value: Double(skill.score ?? 0) / 100, height: 6)
+                }
+            }
+        }
+    }
+
+    // MARK: - 문법 분석
+
+    private var correctionSection: some View {
+        let stats = store.grammarStats
+        let top = max(1, stats.first?.count ?? 1)
+        return VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "문법 분석", trailing: store.data.corrections.isEmpty ? nil : "교정 \(store.data.corrections.count)문장")
             if store.data.corrections.isEmpty {
-                Text("AI 회화에서 교정받은 문장이 여기에 모여요.")
+                Text("AI 회화에서 교정받은 문장이 여기에 모이고, 자주 틀리는 유형을 알려 드려요.")
                     .font(SayFont.body)
                     .foregroundStyle(SayColor.sub)
+            } else {
+                ForEach(Array(stats.prefix(4).enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: Space.m) {
+                        Text(item.name)
+                            .font(SayFont.caption)
+                            .foregroundStyle(SayColor.text)
+                            .frame(width: 118, alignment: .leading)
+                        SayProgressBar(value: Double(item.count) / Double(top), height: 8, color: SayColor.warning)
+                        Text("\(item.count)회")
+                            .font(SayFont.small)
+                            .foregroundStyle(SayColor.sub)
+                            .frame(width: 34, alignment: .trailing)
+                    }
+                }
+                Button("틀렸던 문장 고쳐 보기 · +\(XP.review) XP") {
+                    router.session = .drill(Array(store.data.corrections.prefix(6)))
+                }
+                .buttonStyle(SecondaryButtonStyle())
             }
             ForEach(Array(store.data.corrections.prefix(5))) { record in
                 CorrectionRow(record: record)

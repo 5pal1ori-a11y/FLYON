@@ -37,7 +37,9 @@ struct HomeView: View {
                 greeting
                 todayGoal
                 todayList
+                weeklySection
                 progressSection
+                recentSection
             }
             .pagePadding()
             .padding(.top, Space.s)
@@ -65,7 +67,7 @@ struct HomeView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Color.white)
                     .frame(width: 32, height: 32)
-                    .background(SayColor.primary)
+                    .background(store.avatarColor)
                     .clipShape(Circle())
             }
             .accessibilityLabel("프로필")
@@ -171,8 +173,8 @@ struct HomeView: View {
                 }
                 Divider().overlay(SayColor.line)
             }
-            todayRow(icon: todayScenario.icon, label: "오늘의 회화", title: todayScenario.title, detail: "\(todayScenario.partner)와 대화하기", actionIcon: "chevron.right") {
-                router.session = .talk(todayScenario, mission: nil)
+            todayRow(icon: todayScenario.icon, label: store.talkedToday ? "오늘의 회화 미션 · 완료" : "오늘의 회화 미션 · +\(XP.talk) XP", title: todayScenario.title, detail: "\(todayScenario.partner)와 3번 이상 주고받기", actionIcon: store.talkedToday ? "checkmark" : "chevron.right") {
+                router.startTalk(todayScenario)
             }
             Divider().overlay(SayColor.line)
             recommendRow
@@ -229,6 +231,97 @@ struct HomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
+    }
+
+    // MARK: - 주간 목표 · 알림
+
+    private var weeklySection: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "주간 목표", trailing: "\(min(store.weeklyXP, store.weeklyGoalXP)) / \(store.weeklyGoalXP) XP")
+            SayProgressBar(value: store.weeklyGoalProgress, height: 8)
+            HStack(spacing: 6) {
+                ForEach(Array(store.weekDates.enumerated()), id: \.offset) { index, date in
+                    let done = store.xp(on: date) > 0
+                    let isToday = store.key(date) == store.todayKey
+                    VStack(spacing: 4) {
+                        Image(systemName: done ? "checkmark" : "circle.fill")
+                            .font(.system(size: done ? 12 : 5, weight: .bold))
+                            .foregroundStyle(done ? Color.white : SayColor.locked)
+                            .frame(width: 30, height: 30)
+                            .background(done ? SayColor.primary : SayColor.surface)
+                            .clipShape(Circle())
+                        Text(["월", "화", "수", "목", "금", "토", "일"][index % 7])
+                            .font(.system(size: 11, weight: isToday ? .bold : .medium))
+                            .foregroundStyle(isToday ? SayColor.primary : SayColor.sub)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            if !store.data.reminderOn {
+                Button {
+                    router.tab = 4
+                } label: {
+                    HStack(spacing: Space.s) {
+                        Image(systemName: "bell.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("학습 알림을 켜면 매일 잊지 않고 이어 갈 수 있어요")
+                            .font(SayFont.caption)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(SayColor.primary)
+                    .padding(.horizontal, Space.m)
+                    .frame(minHeight: 44)
+                    .background(SayColor.light)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+    }
+
+    // MARK: - 최근 학습 기록
+
+    @ViewBuilder
+    private var recentSection: some View {
+        let records = Array(store.recent.prefix(4))
+        if !records.isEmpty {
+            VStack(alignment: .leading, spacing: Space.s) {
+                SectionTitle(title: "최근 학습 기록")
+                ForEach(records) { record in
+                    HStack(spacing: Space.m) {
+                        Image(systemName: recentIcon(record.kind))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(SayColor.primary)
+                            .frame(width: 24)
+                        Text(record.title)
+                            .font(SayFont.body)
+                            .foregroundStyle(SayColor.text)
+                            .lineLimit(1)
+                        Spacer(minLength: Space.s)
+                        Text(record.date, format: .dateTime.month().day())
+                            .font(SayFont.small)
+                            .foregroundStyle(SayColor.sub)
+                        Text("+\(record.xp)")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(SayColor.primary)
+                            .frame(width: 34, alignment: .trailing)
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+    }
+
+    private func recentIcon(_ kind: String) -> String {
+        switch kind {
+        case "talk": return "waveform"
+        case "review", "drill": return "arrow.triangle.2.circlepath"
+        case "pronunciation": return "mic.fill"
+        default: return "book.fill"
+        }
     }
 
     // MARK: - 학습 진행

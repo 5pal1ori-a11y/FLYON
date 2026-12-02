@@ -31,7 +31,10 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: store.data.onboarded)
-        .onAppear(perform: openDebugScreen)
+        .onAppear {
+            openDebugScreen()
+            store.refreshStreakReminder()
+        }
         .fullScreenCover(item: $router.session) { session in
             Group {
                 switch session {
@@ -40,7 +43,13 @@ struct RootView: View {
                 case .review(let items):
                     LessonPlayerView(mode: .review(items))
                 case .talk(let scenario, let mission):
-                    ConversationView(scenario: scenario, mission: mission)
+                    ConversationView(scenario: scenario, mission: mission, topic: router.talkTopic, swap: router.talkSwap)
+                case .drill(let records):
+                    LessonPlayerView(mode: .drill(records))
+                case .pronunciation:
+                    PronunciationView()
+                case .flashcards:
+                    FlashcardView()
                 }
             }
             .environmentObject(store)
@@ -62,7 +71,15 @@ extension RootView {
         case "review": router.tab = 3
         case "profile": router.tab = 4
         case "talk", "talk-correction", "talk-notice":
-            router.session = .talk(Scenario.find("cafe"), mission: nil)
+            router.startTalk(Scenario.find("cafe"))
+        case "talk-report":
+            router.startTalk(Scenario.find("cafe"))
+        case "pronunciation":
+            router.session = .pronunciation
+        case "flashcards":
+            router.session = .flashcards
+        case "talk-free", "talk-role":
+            router.tab = 2
         case "review-session":
             router.session = .review(Array(store.prioritizedReview.prefix(8)))
         default:
