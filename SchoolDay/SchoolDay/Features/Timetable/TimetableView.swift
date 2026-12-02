@@ -451,9 +451,11 @@ private struct PeriodBlockRow: View {
                 Text(PeriodSettings.clock(range.start))
                     .font(.system(.subheadline, design: .rounded, weight: .semibold))
                     .foregroundStyle(isCurrent ? Color.sdPrimary : (isDone ? Color.sdSubText : Color.sdText))
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .monospacedDigit()
-            .frame(width: 44, alignment: .leading)
+            .frame(minWidth: 48, alignment: .leading)
 
             Capsule()
                 .fill(isCurrent ? Color.sdHero : (isDone ? Color.sdSeparator : tone.ink))
@@ -506,7 +508,7 @@ private struct PeriodBlockRow: View {
         .background(isCurrent ? Color.sdPrimarySoft : Color.clear, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
         .overlay(alignment: .bottom) {
             if !isCurrent {
-                Rectangle().fill(Color.sdSeparator).frame(height: 1).padding(.leading, 72)
+                Rectangle().fill(Color.sdSeparator).frame(height: 1).padding(.leading, 76)
             }
         }
         .contentShape(Rectangle())
