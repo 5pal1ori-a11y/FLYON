@@ -91,6 +91,8 @@ jobs:
           shoot 25-talk-report talk-report 40
           shoot 26-pronunciation pronunciation
           shoot 27-flashcards flashcards
+          shoot 28-league league
+          shoot 29-account account
           ls -la shots
 
       - name: Push screenshots to say-screenshots branch

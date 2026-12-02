@@ -96,6 +96,8 @@ struct SaveData: Codable {
     var recent: [RecentRecord]?
     var reports: [ReportRecord]?
     var streakReminderOn: Bool?
+    var accountID: String?              // 로그인한 계정 (토큰은 키체인에 둔다)
+    var syncedAt: Date?
 }
 
 struct Achievement: Identifiable {
@@ -133,6 +135,10 @@ enum XP {
 
 final class AppStore: ObservableObject {
     @Published var data: SaveData
+    /// 계정·동기화 관련 안내 (로그인 만료 등). 프로필 화면에 보여 준다.
+    @Published var accountNotice = ""
+    private var syncTask: Task<Void, Never>?
+    private static let tokenKey = "say.token"
 
     private let fileURL: URL
     private let calendar = Calendar.current
@@ -156,11 +162,140 @@ final class AppStore: ObservableObject {
         if let raw = try? JSONEncoder().encode(data) {
             try? raw.write(to: fileURL, options: .atomic)
         }
+        scheduleSync()
     }
 
+    /// 이 기기의 기록을 모두 지운다. 로그인도 풀린다. (서버 기록은 '계정 삭제'로 지운다)
     func resetAll() {
+        syncTask?.cancel()
+        Keychain.set(nil, for: AppStore.tokenKey)
         data = SaveData()
         save()
+    }
+
+    // MARK: - 계정 · 동기화
+
+    var isLoggedIn: Bool {
+        if DebugShot.isActive { return false }
+        return data.accountID != nil && Keychain.get(AppStore.tokenKey) != nil
+    }
+
+    private var token: String? { Keychain.get(AppStore.tokenKey) }
+
+    /// 서버에 올리는 백업. 회화에서 말한 문장(교정 기록)은 올리지 않는다.
+    private var backupBlob: String {
+        var copy = data
+        copy.corrections = []
+        guard let raw = try? JSONEncoder().encode(copy) else { return "" }
+        return String(data: raw, encoding: .utf8) ?? ""
+    }
+
+    /// Apple 로 로그인한 뒤 서버 계정과 연결한다. 실패하면 안내 문구를 돌려준다.
+    @MainActor
+    func signIn(identityToken: String) async -> String? {
+        do {
+            let login = try await AccountAPI.login(identityToken: identityToken, nickname: data.nickname, avatar: data.avatar ?? 0)
+            Keychain.set(login.token, for: AppStore.tokenKey)
+            // 서버에 더 많이 진행한 기록이 있으면 그 기록을 가져온다. (다른 기기에서 하던 기록)
+            if let blob = login.blob, let raw = blob.data(using: .utf8),
+               var remote = try? JSONDecoder().decode(SaveData.self, from: raw), remote.totalXP > data.totalXP {
+                remote.corrections = data.corrections
+                remote.onboarded = true
+                data = remote
+            }
+            data.accountID = login.user_id
+            accountNotice = ""
+            save()
+            _ = await syncNow()
+            return nil
+        } catch let error as AccountError {
+            return error.message
+        } catch {
+            return AccountError.server.message
+        }
+    }
+
+    @MainActor
+    @discardableResult
+    func syncNow() async -> Bool {
+        guard isLoggedIn, let token else { return false }
+        do {
+            try await AccountAPI.sync(token: token, blob: backupBlob, totalXP: data.totalXP, weeklyXP: weeklyXP, nickname: data.nickname, avatar: data.avatar ?? 0)
+            data.syncedAt = Date()
+            if let raw = try? JSONEncoder().encode(data) { try? raw.write(to: fileURL, options: .atomic) }
+            return true
+        } catch let error as AccountError {
+            if case .unauthorized = error { expireLogin() }
+            if case .nickname = error { accountNotice = error.message }
+            return false
+        } catch {
+            return false
+        }
+    }
+
+    /// 기록이 바뀌면 잠시 뒤에 한 번만 서버에 올린다.
+    private func scheduleSync() {
+        guard isLoggedIn else { return }
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            if Task.isCancelled { return }
+            _ = await self?.syncNow()
+        }
+    }
+
+    @MainActor
+    func leagueBoard() async throws -> LeagueBoard {
+        guard let token else { throw AccountError.unauthorized }
+        do {
+            return try await AccountAPI.league(token: token)
+        } catch let error as AccountError {
+            if case .unauthorized = error { expireLogin() }
+            throw error
+        }
+    }
+
+    func reportUser(_ userID: String) async {
+        guard let token else { return }
+        try? await AccountAPI.report(token: token, userID: userID)
+    }
+
+    @MainActor
+    private func expireLogin() {
+        Keychain.set(nil, for: AppStore.tokenKey)
+        data.accountID = nil
+        accountNotice = AccountError.unauthorized.message
+        if let raw = try? JSONEncoder().encode(data) { try? raw.write(to: fileURL, options: .atomic) }
+    }
+
+    /// 로그아웃. 이 기기의 기록은 그대로 두고, 마지막으로 한 번 서버에 올린다.
+    @MainActor
+    func signOut() async {
+        syncTask?.cancel()
+        _ = await syncNow()
+        Keychain.set(nil, for: AppStore.tokenKey)
+        data.accountID = nil
+        data.syncedAt = nil
+        save()
+    }
+
+    /// 계정 삭제. 서버의 계정·백업·리그 기록을 모두 지운다. 이 기기의 기록은 남는다.
+    @MainActor
+    func deleteAccount() async -> Bool {
+        guard let token else { return false }
+        syncTask?.cancel()
+        do {
+            try await AccountAPI.delete(token: token)
+        } catch let error as AccountError {
+            if case .unauthorized = error {} else { return false }
+        } catch {
+            return false
+        }
+        Keychain.set(nil, for: AppStore.tokenKey)
+        data.accountID = nil
+        data.syncedAt = nil
+        save()
+        return true
     }
 
     // MARK: - 날짜
@@ -600,9 +735,11 @@ enum Session: Identifiable {
     case drill([CorrectionRecord])
     case pronunciation
     case flashcards
+    case practice
 
     var id: String {
         switch self {
+        case .practice: return "practice"
         case .drill: return "drill"
         case .pronunciation: return "pronunciation"
         case .flashcards: return "flashcards"

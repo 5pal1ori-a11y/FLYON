@@ -12,7 +12,7 @@ permissions:
 env:
   TEAM_ID: F5XL8B63NU
   BUNDLE_ID: com.flight.flyon
-  CAPABILITIES: ""   # 추가 권한 없음
+  CAPABILITIES: "APPLE_ID_AUTH"   # 계정 만들기 (Sign in with Apple)
 
 jobs:
   testflight:

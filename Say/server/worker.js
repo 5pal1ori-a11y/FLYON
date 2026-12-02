@@ -8,7 +8,9 @@
 //
 // 시스템 프롬프트와 상황 설정은 모두 서버에 있다. 앱은 상황 id 와 대화 내용만 보낸다.
 // 대화 내용은 저장하지 않는다. (로그·DB 없음)
-// 바인딩: AI (Workers AI), LIMITER (rate limit, 선택)
+//   POST /account/login | sync | league | report | delete   계정 · 기록 백업 · 주간 리그 (D1)
+// 바인딩: AI (Workers AI), LIMITER (rate limit, 선택), DB (D1: say-db, schema.sql)
+// 변수: APPLE_AUD (앱 번들 ID). 계정 기능은 Apple 로 로그인의 identity token 을 검증한 뒤에만 쓴다.
 
 const MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 const FALLBACK = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -318,6 +320,151 @@ async function handleGrade(body, env) {
   return json({ correct: out.correct, better: clean(out.better, 300), note_ko: clean(out.note_ko, 300) });
 }
 
+// ===== 계정 · 동기화 · 리그 =====
+
+const BANNED = ["시발", "씨발", "ㅅㅂ", "병신", "ㅂㅅ", "좆", "지랄", "새끼", "섹스", "보지", "자지", "fuck", "shit", "bitch", "sex", "porn", "nigg", "admin", "운영자", "관리자"];
+
+function validNickname(value) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (name.length < 2 || name.length > 12) return null;
+  if (!/^[\p{L}\p{N}_ ]+$/u.test(name)) return null;
+  const lowered = name.toLowerCase().replace(/[ _]/g, "");
+  if (BANNED.some((w) => lowered.includes(w))) return null;
+  return name;
+}
+
+async function sha256(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomHex(bytes) {
+  const a = new Uint8Array(bytes);
+  crypto.getRandomValues(a);
+  return [...a].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function b64urlBytes(text) {
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4);
+  return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+}
+
+let appleKeys = { at: 0, keys: [] };
+
+// Apple 로 로그인의 identity token(JWT) 서명·발급자·대상·만료를 검증하고 사용자 식별값(sub)을 돌려준다.
+export async function verifyApple(token, audience, fetcher = fetch) {
+  const parts = typeof token === "string" ? token.split(".") : [];
+  if (parts.length !== 3) return null;
+  let header, payload;
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(b64urlBytes(parts[1])));
+  } catch (e) {
+    return null;
+  }
+  if (header.alg !== "RS256") return null;
+  if (Date.now() - appleKeys.at > 3600000 || !appleKeys.keys.some((k) => k.kid === header.kid)) {
+    const res = await fetcher("https://appleid.apple.com/auth/keys");
+    if (!res.ok) return null;
+    appleKeys = { at: Date.now(), keys: (await res.json()).keys || [] };
+  }
+  const jwk = appleKeys.keys.find((k) => k.kid === header.kid);
+  if (!jwk) return null;
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlBytes(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
+  if (!ok) return null;
+  if (payload.iss !== "https://appleid.apple.com" || payload.aud !== audience) return null;
+  if (typeof payload.exp !== "number" || payload.exp * 1000 < Date.now()) return null;
+  return typeof payload.sub === "string" && payload.sub ? payload.sub : null;
+}
+
+// 이번 주 월요일 (한국 시간)
+function weekKey(now = Date.now()) {
+  const kst = new Date(now + 9 * 3600000);
+  const offset = (kst.getUTCDay() + 6) % 7;
+  return new Date(kst.getTime() - offset * 86400000).toISOString().slice(0, 10);
+}
+
+async function authUser(request, env) {
+  const header = request.headers.get("authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (token.length < 32) return null;
+  return await env.DB.prepare("SELECT id, nickname, avatar, total_xp FROM users WHERE token = ?").bind(await sha256(token)).first();
+}
+
+async function accountLogin(body, env) {
+  const sub = await verifyApple(body.identity_token, env.APPLE_AUD || "com.flight.flyon", env.APPLE_FETCH || fetch);
+  if (!sub) return json({ error: "invalid_token" }, 401);
+  const apple = await sha256("say:" + sub);
+  const token = randomHex(32);
+  const tokenHash = await sha256(token);
+  let user = await env.DB.prepare("SELECT id, nickname, avatar, total_xp, blob FROM users WHERE apple = ?").bind(apple).first();
+  if (user) {
+    await env.DB.prepare("UPDATE users SET token = ? WHERE id = ?").bind(tokenHash, user.id).run();
+  } else {
+    const nickname = validNickname(body.nickname);
+    if (!nickname) return json({ error: "nickname_not_allowed" }, 400);
+    const avatar = Math.min(5, Math.max(0, parseInt(body.avatar, 10) || 0));
+    user = { id: randomHex(12), nickname, avatar, total_xp: 0, blob: null };
+    await env.DB.prepare("INSERT INTO users (id, apple, token, nickname, avatar, created) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(user.id, apple, tokenHash, nickname, avatar, Date.now()).run();
+  }
+  return json({ token, user_id: user.id, nickname: user.nickname, avatar: user.avatar, total_xp: user.total_xp, blob: user.blob || null });
+}
+
+async function accountSync(body, env, user) {
+  const blob = typeof body.blob === "string" ? body.blob : "";
+  if (blob.length > 250000) return json({ error: "too_large" }, 413);
+  const totalXP = Math.min(10000000, Math.max(0, parseInt(body.total_xp, 10) || 0));
+  // 한 주에 모을 수 있는 XP 에 상한을 둔다. (값을 조작해 순위를 올리지 못하게)
+  const weeklyXP = Math.min(7000, Math.max(0, parseInt(body.weekly_xp, 10) || 0));
+  const nickname = body.nickname === undefined ? user.nickname : validNickname(body.nickname);
+  if (!nickname) return json({ error: "nickname_not_allowed" }, 400);
+  const avatar = Math.min(5, Math.max(0, parseInt(body.avatar, 10) || 0));
+  await env.DB.prepare("UPDATE users SET nickname = ?, avatar = ?, total_xp = ?, blob = ?, blob_at = ? WHERE id = ?")
+    .bind(nickname, avatar, totalXP, blob || null, Date.now(), user.id).run();
+  await env.DB.prepare("INSERT INTO weekly (user_id, week, xp) VALUES (?, ?, ?) ON CONFLICT(user_id, week) DO UPDATE SET xp = excluded.xp")
+    .bind(user.id, weekKey(), weeklyXP).run();
+  return json({ ok: true, nickname, week: weekKey() });
+}
+
+async function accountLeague(body, env, user) {
+  const week = weekKey();
+  const top = await env.DB.prepare(
+    "SELECT u.id, u.nickname, u.avatar, w.xp, (SELECT COUNT(*) FROM reports r WHERE r.target = u.id) AS reports FROM weekly w JOIN users u ON u.id = w.user_id WHERE w.week = ? AND w.xp > 0 ORDER BY w.xp DESC, u.created ASC LIMIT 30"
+  ).bind(week).all();
+  const mine = await env.DB.prepare("SELECT xp FROM weekly WHERE user_id = ? AND week = ?").bind(user.id, week).first();
+  const myXP = mine ? mine.xp : 0;
+  const above = await env.DB.prepare("SELECT COUNT(*) AS n FROM weekly WHERE week = ? AND xp > ?").bind(week, myXP).first();
+  const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM weekly WHERE week = ? AND xp > 0").bind(week).first();
+  const rows = (top.results || []).map((row, i) => ({
+    rank: i + 1,
+    user_id: row.id,
+    // 신고가 3번 넘게 쌓인 닉네임은 가린다.
+    nickname: row.reports >= 3 && row.id !== user.id ? "사용자" : row.nickname,
+    avatar: row.avatar,
+    xp: row.xp,
+    me: row.id === user.id,
+  }));
+  return json({ week, rows, my_xp: myXP, my_rank: myXP > 0 ? (above ? above.n : 0) + 1 : 0, players: total ? total.n : 0 });
+}
+
+async function accountReport(body, env, user) {
+  const target = clean(body.user_id, 40);
+  if (!target || target === user.id) return json({ error: "bad_request" }, 400);
+  await env.DB.prepare("INSERT OR IGNORE INTO reports (reporter, target, created) VALUES (?, ?, ?)").bind(user.id, target, Date.now()).run();
+  return json({ ok: true });
+}
+
+async function accountDelete(body, env, user) {
+  await env.DB.prepare("DELETE FROM weekly WHERE user_id = ?").bind(user.id).run();
+  await env.DB.prepare("DELETE FROM reports WHERE reporter = ? OR target = ?").bind(user.id, user.id).run();
+  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id).run();
+  return json({ ok: true });
+}
+
+const ACCOUNT = { "/account/sync": accountSync, "/account/league": accountLeague, "/account/report": accountReport, "/account/delete": accountDelete };
+
 const ROUTES = { "/chat": handleChat, "/define": handleDefine, "/report": handleReport, "/grade": handleGrade };
 
 export default {
@@ -325,10 +472,12 @@ export default {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: "say-ai" });
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-    if (!ROUTES[url.pathname]) return json({ error: "not_found" }, 404);
+    const isAccount = url.pathname === "/account/login" || !!ACCOUNT[url.pathname];
+    if (!ROUTES[url.pathname] && !isAccount) return json({ error: "not_found" }, 404);
+    if (isAccount && !env.DB) return json({ error: "not_configured" }, 503);
 
     const length = parseInt(request.headers.get("content-length") || "0", 10);
-    if (length > 16000) return json({ error: "too_large" }, 413);
+    if (length > (url.pathname === "/account/sync" ? 300000 : 16000)) return json({ error: "too_large" }, 413);
 
     if (env.LIMITER) {
       const ip = request.headers.get("cf-connecting-ip") || "unknown";
@@ -343,6 +492,17 @@ export default {
       return json({ error: "bad_request" }, 400);
     }
     if (!body || typeof body !== "object") return json({ error: "bad_request" }, 400);
+
+    if (isAccount) {
+      try {
+        if (url.pathname === "/account/login") return await accountLogin(body, env);
+        const user = await authUser(request, env);
+        if (!user) return json({ error: "unauthorized" }, 401);
+        return await ACCOUNT[url.pathname](body, env, user);
+      } catch (e) {
+        return json({ error: "server_error" }, 500);
+      }
+    }
 
     try {
       return await ROUTES[url.pathname](body, env);

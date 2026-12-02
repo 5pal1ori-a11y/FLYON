@@ -7,6 +7,7 @@ enum PlayerMode {
     case lesson(Lesson)
     case review([ReviewItem])
     case drill([CorrectionRecord])
+    case practice
 }
 
 private enum AnswerResult: Equatable {
@@ -59,7 +60,13 @@ struct LessonPlayerView: View {
         case .lesson(let lesson): return lesson.title
         case .review: return "복습"
         case .drill: return "문법 연습"
+        case .practice: return "무한 연습"
         }
+    }
+
+    private var isPractice: Bool {
+        if case .practice = mode { return !wrongRound }
+        return false
     }
 
     private var isLessonMode: Bool {
@@ -77,6 +84,7 @@ struct LessonPlayerView: View {
                     canReviewWrong: completion.wrongCount > 0 && !wrongRound,
                     nextLesson: isLessonMode ? store.nextLesson : nil,
                     reviewWrong: startWrongRound,
+                    again: isPractice ? startAgain : nil,
                     openNext: { lesson in
                         router.session = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { router.start(lesson) }
@@ -132,6 +140,7 @@ struct LessonPlayerView: View {
         case .lesson(let lesson): queue = ExerciseBuilder.lesson(lesson)
         case .review(let items): queue = ExerciseBuilder.review(items: items)
         case .drill(let records): queue = ExerciseBuilder.drill(records)
+        case .practice: queue = ExerciseBuilder.practice(level: store.currentLevel)
         }
         startedAt = Date()
         if let screen = DebugShot.screen, screen.hasPrefix("lesson-") {
@@ -291,6 +300,10 @@ struct LessonPlayerView: View {
                 bonus = store.finishReview(seconds: seconds)
                 xp = XP.review
                 store.addRecent(title: "문법 연습", kind: "drill", xp: xp)
+            case .practice:
+                bonus = store.finishReview(seconds: seconds)
+                xp = XP.review
+                store.addRecent(title: "무한 연습 10문제", kind: "review", xp: xp)
             }
         }
         withAnimation(.easeInOut(duration: 0.3)) {
@@ -304,6 +317,18 @@ struct LessonPlayerView: View {
         wrongItems = []
         wrongRound = true
         queue = ExerciseBuilder.review(items: items)
+        index = 0
+        answered = 0
+        mistakes = 0
+        startedAt = Date()
+        withAnimation(.easeInOut(duration: 0.3)) { completion = nil }
+        autoPlay()
+    }
+
+    /// 무한 연습: 새 문제 10개로 바로 한 세트 더
+    private func startAgain() {
+        wrongItems = []
+        queue = ExerciseBuilder.practice(level: store.currentLevel)
         index = 0
         answered = 0
         mistakes = 0
@@ -784,6 +809,7 @@ private struct CompletionView: View {
     let canReviewWrong: Bool
     let nextLesson: Lesson?
     let reviewWrong: () -> Void
+    let again: (() -> Void)?
     let openNext: (Lesson) -> Void
     let done: () -> Void
 
@@ -861,7 +887,14 @@ private struct CompletionView: View {
                     Button("틀린 문제 \(completion.wrongCount)개 바로 복습") { reviewWrong() }
                         .buttonStyle(SecondaryButtonStyle())
                 }
-                if let nextLesson {
+                if let again {
+                    Button("한 세트 더 풀기") { again() }
+                        .buttonStyle(PrimaryButtonStyle())
+                    Button("그만하기") { done() }
+                        .font(SayFont.bodyBold)
+                        .foregroundStyle(SayColor.sub)
+                        .frame(height: 40)
+                } else if let nextLesson {
                     Button("다음 학습 · \(nextLesson.title)") { openNext(nextLesson) }
                         .buttonStyle(PrimaryButtonStyle())
                     Button("홈으로") { done() }

@@ -280,6 +280,28 @@ enum ExerciseBuilder {
         Exercise(kind: .answer, source: question, prompt: question.en, options: [], answer: "", tiles: [])
     }
 
+    /// 무한 연습: 지금 레벨까지의 표현에서 무작위로 10문제를 만든다. 몇 번이든 새로 만들 수 있다.
+    /// AI·마이크 없이 풀 수 있는 유형만 써서 인터넷이 없어도 계속할 수 있다.
+    static func practice(level: Int) -> [Exercise] {
+        let course = Course.shared
+        let lessons = course.allLessons.filter { $0.kind == .normal && $0.level <= max(1, level) }
+        let phrases = lessons.flatMap { $0.phrases }.shuffled()
+        let words = lessons.flatMap { $0.words }.shuffled()
+        var result: [Exercise] = []
+        for (i, phrase) in phrases.prefix(7).enumerated() {
+            switch i % 4 {
+            case 0: result.append(listen(phrase, pool: phrases))
+            case 1: result.append(order(phrase, pool: phrases))
+            case 2: result.append(meaning(phrase, pool: phrases))
+            default: result.append(blank(phrase, words: [], pool: course.allWords))
+            }
+        }
+        for item in words.prefix(3) {
+            result.append(word(item, pool: course.allWords))
+        }
+        return result.shuffled()
+    }
+
     /// 회화에서 교정받은 문장으로 만드는 문법 연습: 틀렸던 문장을 보고 올바른 문장을 배열한다.
     static func drill(_ records: [CorrectionRecord]) -> [Exercise] {
         var result: [Exercise] = []

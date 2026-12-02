@@ -9,6 +9,11 @@ targets:
     type: application
     platform: iOS
     sources: [Say]
+    entitlements:
+      path: Say/Say.entitlements
+      properties:
+        com.apple.developer.applesignin:   # 계정 만들기 (Apple로 로그인)
+          - Default
     info:
       path: Say/Info.plist
       properties:

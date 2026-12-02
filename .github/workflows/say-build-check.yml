@@ -40,6 +40,11 @@ jobs:
             -d '{"scenario":"cafe","level":2,"history":[{"role":"assistant","text":"Hi! What would you like to drink?"},{"role":"user","text":"I want one coffee ice please"},{"role":"assistant","text":"Sure! What size?"},{"role":"user","text":"Big one. And I want eat cake too."}]}')
           echo "report $code"; cat report.json; echo
           [ "$code" = "200" ]
+          # 계정 API: 로그인 없이 부르면 401, 가짜 토큰으로 로그인하면 401 이어야 한다.
+          code=$(curl -sS -m 30 -o /dev/null -w "%{http_code}" -X POST "$base/account/league" -H 'content-type: application/json' -d '{}')
+          echo "league without login $code"; [ "$code" = "401" ]
+          code=$(curl -sS -m 30 -o /dev/null -w "%{http_code}" -X POST "$base/account/login" -H 'content-type: application/json' -d '{"identity_token":"a.b.c","nickname":"tester"}')
+          echo "login with fake token $code"; [ "$code" = "401" ]
 
   build:
     runs-on: macos-latest

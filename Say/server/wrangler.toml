@@ -13,3 +13,12 @@ namespace_id = "7001"
   [ratelimits.simple]
   limit = 20
   period = 60
+
+[vars]
+APPLE_AUD = "com.flight.flyon"
+
+# 계정 · 동기화 · 리그 (schema.sql)
+[[d1_databases]]
+binding = "DB"
+database_name = "say-db"
+database_id = "9206875d-f1a1-4de9-9a2c-83342c6bc21b"

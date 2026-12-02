@@ -50,6 +50,8 @@ struct RootView: View {
                     PronunciationView()
                 case .flashcards:
                     FlashcardView()
+                case .practice:
+                    LessonPlayerView(mode: .practice)
                 }
             }
             .environmentObject(store)
@@ -76,6 +78,8 @@ extension RootView {
             router.startTalk(Scenario.find("cafe"))
         case "pronunciation":
             router.session = .pronunciation
+        case "league", "account":
+            router.tab = 4
         case "flashcards":
             router.session = .flashcards
         case "talk-free", "talk-role":

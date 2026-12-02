@@ -11,6 +11,10 @@ struct ProfileView: View {
     @State private var showLegal = false
     @State private var reminderDenied = false
     @State private var month = Date()
+    @State private var showLeague = false
+    @State private var showAccount = false
+    @State private var showDeleteAccount = false
+    @State private var accountBusy = false
 
     private let dayLabels = ["월", "화", "수", "목", "금", "토", "일"]
 
@@ -25,6 +29,7 @@ struct ProfileView: View {
                 badgeSection
                 goalSection
                 reminderSection
+                accountSection
                 infoSection
             }
             .pagePadding()
@@ -46,10 +51,35 @@ struct ProfileView: View {
             }
             Button("취소", role: .cancel) {}
         } message: {
-            Text("XP, 연속 학습, 저장한 단어가 모두 사라지고 되돌릴 수 없어요.")
+            Text("이 기기의 XP, 연속 학습, 저장한 단어가 모두 사라지고 로그아웃돼요. 서버에 백업한 기록은 '계정 삭제'로 지울 수 있어요.")
         }
         .sheet(isPresented: $showLegal) {
             LegalView()
+        }
+        .sheet(isPresented: $showLeague) {
+            LeagueView().environmentObject(store)
+        }
+        .sheet(isPresented: $showAccount) {
+            AccountSheet().environmentObject(store)
+        }
+        .confirmationDialog("계정을 삭제할까요?", isPresented: $showDeleteAccount, titleVisibility: .visible) {
+            Button("계정 삭제", role: .destructive) {
+                accountBusy = true
+                Task {
+                    let ok = await store.deleteAccount()
+                    await MainActor.run {
+                        accountBusy = false
+                        store.accountNotice = ok ? "계정과 서버 기록을 모두 지웠어요." : "계정을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요."
+                    }
+                }
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("서버의 계정, 기록 백업, 리그 기록이 모두 지워지고 되돌릴 수 없어요. 이 기기의 학습 기록은 남아요.")
+        }
+        .onAppear {
+            if DebugShot.screen == "league" { showLeague = true }
+            if DebugShot.screen == "account" { showAccount = true }
         }
     }
 
@@ -170,7 +200,11 @@ struct ProfileView: View {
                     }
                 }
             }
-            Text("이번 주에 모은 XP로 등급이 정해지고 매주 월요일에 다시 시작해요. 다른 사용자와의 순위 비교는 아직 지원하지 않아요.")
+            Button(store.isLoggedIn ? "리그 순위 보기" : "계정 만들고 순위 겨루기") {
+                showLeague = true
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            Text("이번 주에 모은 XP로 등급과 순위가 정해지고 매주 월요일에 다시 시작해요.")
                 .font(SayFont.small)
                 .foregroundStyle(SayColor.sub)
                 .lineSpacing(3)
@@ -419,6 +453,80 @@ struct ProfileView: View {
         Reminder.schedule(hour: store.data.reminderHour, minute: store.data.reminderMinute)
     }
 
+    // MARK: - 계정
+
+    private var accountSection: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "계정")
+            if store.isLoggedIn {
+                HStack(spacing: Space.m) {
+                    Image(systemName: "checkmark.icloud.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(SayColor.success)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Apple 계정으로 로그인됨")
+                            .font(SayFont.bodyBold)
+                            .foregroundStyle(SayColor.text)
+                        if let synced = store.data.syncedAt {
+                            Text("마지막 동기화 \(synced.formatted(.dateTime.month().day().hour().minute()))")
+                                .font(SayFont.small)
+                                .foregroundStyle(SayColor.sub)
+                        } else {
+                            Text("아직 동기화하지 않았어요")
+                                .font(SayFont.small)
+                                .foregroundStyle(SayColor.sub)
+                        }
+                    }
+                    Spacer()
+                    if accountBusy { ProgressView() }
+                }
+                HStack(spacing: Space.s) {
+                    Button("지금 동기화") {
+                        accountBusy = true
+                        Task {
+                            let ok = await store.syncNow()
+                            await MainActor.run {
+                                accountBusy = false
+                                if !ok, store.accountNotice.isEmpty { store.accountNotice = "동기화하지 못했어요. 인터넷 연결을 확인해 주세요." }
+                            }
+                        }
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    Button("로그아웃") {
+                        accountBusy = true
+                        Task {
+                            await store.signOut()
+                            await MainActor.run { accountBusy = false }
+                        }
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                .disabled(accountBusy)
+                Button("계정 삭제") { showDeleteAccount = true }
+                    .font(SayFont.caption)
+                    .foregroundStyle(SayColor.danger)
+                    .disabled(accountBusy)
+                Text("다른 기기에서 같은 Apple 계정으로 로그인하면 기록을 이어 받아요. 한 번에 한 기기만 로그인 상태로 유지돼요.")
+                    .font(SayFont.small)
+                    .foregroundStyle(SayColor.sub)
+                    .lineSpacing(3)
+            } else {
+                Text("지금은 기록이 이 기기에만 저장돼요. 계정을 만들면 기록을 보관하고 다른 기기에서 이어 할 수 있어요.")
+                    .font(SayFont.body)
+                    .foregroundStyle(SayColor.sub)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("계정 만들기 · 로그인") { showAccount = true }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+            if !store.accountNotice.isEmpty {
+                Text(store.accountNotice)
+                    .font(SayFont.caption)
+                    .foregroundStyle(SayColor.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     // MARK: - 정보
 
     private var infoSection: some View {
@@ -427,8 +535,8 @@ struct ProfileView: View {
                 .padding(.bottom, Space.s)
             infoRow("lock.shield.fill", "개인정보와 데이터 안내") { showLegal = true }
             Divider().overlay(SayColor.line)
-            infoRow("trash.fill", "학습 기록 모두 지우기", tint: SayColor.danger) { showReset = true }
-            Text("SAY! \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · 계정 없이 이 기기에만 저장돼요")
+            infoRow("trash.fill", "이 기기의 학습 기록 모두 지우기", tint: SayColor.danger) { showReset = true }
+            Text("SAY! \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") ")
                 .font(SayFont.small)
                 .foregroundStyle(SayColor.sub)
                 .padding(.top, Space.l)
@@ -518,12 +626,14 @@ struct LegalView: View {
     @Environment(\.dismiss) private var dismiss
 
     private let sections: [(String, String)] = [
-        ("저장하는 정보", "닉네임, 학습 진행 상황, XP, 저장한 단어, 회화 교정 기록을 이 기기 안에만 저장해요. 회원가입이 없고, 운영자 서버에는 어떤 학습 기록도 저장하지 않아요."),
+        ("저장하는 정보", "닉네임, 학습 진행 상황, XP, 저장한 단어, 회화 교정 기록을 이 기기 안에 저장해요. 계정을 만들지 않으면 서버에는 어떤 학습 기록도 저장하지 않아요."),
+        ("계정을 만들면", "Apple로 로그인해 계정을 만들면 닉네임, 프로필 색, XP, 학습 기록 백업이 서버(Cloudflare)에 저장돼요. Apple 계정을 구분하는 값은 알아볼 수 없게 바꿔서(해시) 저장하고, 이메일과 이름은 받지 않아요. AI 회화에서 말한 문장은 백업에 넣지 않아요. 만 14세 이상만 계정을 만들 수 있어요."),
+        ("리그 순위", "계정이 있으면 닉네임, 프로필 색, 이번 주 XP가 리그 순위에서 다른 사용자에게 보여요. 부적절한 닉네임은 순위 화면에서 신고할 수 있고, 신고가 쌓이면 가려져요."),
         ("AI 회화", "AI 회화에서 말하거나 입력한 문장은 글자로 바뀌어 AI 서버(Cloudflare Workers AI)로 전송되고, 답을 만드는 데만 쓰여요. 운영자는 대화 내용을 저장하지 않아요. 이름, 학교, 연락처, 주소 같은 개인정보는 말하지 말아 주세요."),
         ("음성 인식", "음성은 Apple의 음성 인식 기능으로 글자로 바뀌어요. 기기가 지원하면 기기 안에서만 처리하고, 지원하지 않으면 Apple 서버에서 처리될 수 있어요. 녹음 파일은 저장하지 않아요."),
         ("AI 답변의 한계", "AI의 답, 번역, 문장 교정은 틀릴 수 있어요. 학습 참고용으로 활용해 주세요."),
         ("알림", "학습 알림은 기기 안에서만 예약하는 로컬 알림이에요. 기본은 꺼져 있고, 광고성 알림은 보내지 않아요."),
-        ("기록 삭제", "프로필의 '학습 기록 모두 지우기'를 누르거나 앱을 삭제하면 모든 기록이 지워져요."),
+        ("기록 삭제", "프로필의 '이 기기의 학습 기록 모두 지우기'로 기기의 기록을, '계정 삭제'로 서버의 계정·백업·리그 기록을 지울 수 있어요. 계정을 삭제하면 서버 기록은 바로 지워져요."),
         ("광고와 추적", "광고와 분석 도구를 쓰지 않고, 사용자를 추적하지 않아요."),
     ]
 

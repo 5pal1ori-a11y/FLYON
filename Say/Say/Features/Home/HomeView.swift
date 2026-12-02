@@ -1,11 +1,16 @@
 import SwiftUI
 
-// 홈: 열자마자 오늘 할 일을 보여 주고, 버튼 하나로 학습을 시작한다.
+// 홈: 오늘 할 일 하나를 크게 보여 주고, 그 아래에 바로 시작할 수 있는 연습을 모았다.
+// 순서 — 인사 · 오늘의 목표(이어서 학습) · 이번 주 · 바로 연습 · 오늘의 표현 · 리그 · 최근 기록
 
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var router: Router
     @StateObject private var speaker = Speaker()
+    @State private var showLeague = false
+
+    private let dayLabels = ["월", "화", "수", "목", "금", "토", "일"]
+    private let columns = [GridItem(.flexible(), spacing: Space.m), GridItem(.flexible(), spacing: Space.m)]
 
     private var dayIndex: Int {
         Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
@@ -35,10 +40,11 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: Space.xl) {
                 topBar
                 greeting
-                todayGoal
-                todayList
-                weeklySection
-                progressSection
+                goalCard
+                weekStrip
+                quickActions
+                expressionCard
+                leagueCard
                 recentSection
             }
             .pagePadding()
@@ -48,9 +54,12 @@ struct HomeView: View {
         .background(SayColor.background)
         .statusBarCover()
         .onDisappear { speaker.stop() }
+        .sheet(isPresented: $showLeague) {
+            LeagueView().environmentObject(store)
+        }
     }
 
-    // MARK: - 상단
+    // MARK: - 상단 · 인사
 
     private var topBar: some View {
         HStack(spacing: Space.s) {
@@ -76,9 +85,10 @@ struct HomeView: View {
 
     private var greeting: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(store.studiedToday ? "좋아요, 오늘도 말했어요!" : "오늘도 영어로 말해볼까요?")
+            Text(store.studiedToday ? "좋아요, 오늘도 말했어요!" : "\(store.data.nickname)님,\n오늘도 영어로 말해볼까요?")
                 .font(SayFont.title)
                 .foregroundStyle(SayColor.text)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Level \(store.currentLevel) · \(Course.shared.level(store.currentLevel)?.name ?? "")")
                 .font(SayFont.caption)
                 .foregroundStyle(SayColor.sub)
@@ -87,39 +97,51 @@ struct HomeView: View {
 
     // MARK: - 오늘의 목표
 
-    private var todayGoal: some View {
+    private var goalCard: some View {
         let remaining = max(0, store.goalXP - store.xpToday)
         let steps = Int((Double(remaining) / Double(XP.lesson)).rounded(.up))
-        return VStack(alignment: .leading, spacing: Space.l) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("오늘의 목표")
-                    .font(SayFont.bodyBold)
-                    .foregroundStyle(Color.white.opacity(0.85))
-                Spacer()
-                Text("\(min(store.xpToday, store.goalXP)) / \(store.goalXP) XP")
-                    .font(.system(size: 15, weight: .bold))
+        return VStack(spacing: Space.l) {
+            HStack(spacing: Space.l) {
+                // 목표 진행률 링
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.25), lineWidth: 9)
+                    Circle()
+                        .trim(from: 0, to: CGFloat(store.goalProgress))
+                        .stroke(Color.white, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeOut(duration: 0.5), value: store.goalProgress)
+                    VStack(spacing: 0) {
+                        Text("\(Int(store.goalProgress * 100))")
+                            .font(.system(size: 24, weight: .heavy))
+                        Text("%")
+                            .font(.system(size: 11, weight: .bold))
+                            .opacity(0.8)
+                    }
                     .foregroundStyle(Color.white)
-            }
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.25))
-                    Capsule().fill(Color.white)
-                        .frame(width: max(10, geo.size.width * CGFloat(store.goalProgress)))
-                        .opacity(store.goalProgress > 0 ? 1 : 0)
                 }
-            }
-            .frame(height: 10)
-            .animation(.easeOut(duration: 0.4), value: store.goalProgress)
+                .frame(width: 84, height: 84)
+                .accessibilityLabel("오늘 목표 \(Int(store.goalProgress * 100))퍼센트")
 
-            Text(store.goalReached ? "오늘 목표를 달성했어요. 더 해도 좋아요!" : "목표까지 \(remaining) XP · 레슨 \(steps)개면 돼요")
-                .font(SayFont.caption)
-                .foregroundStyle(Color.white.opacity(0.9))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("오늘의 목표")
+                        .font(SayFont.caption)
+                        .foregroundStyle(Color.white.opacity(0.8))
+                    Text("\(min(store.xpToday, store.goalXP)) / \(store.goalXP) XP")
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundStyle(Color.white)
+                    Text(store.goalReached ? "목표 달성! 더 해도 좋아요" : "레슨 \(steps)개면 달성해요")
+                        .font(SayFont.caption)
+                        .foregroundStyle(Color.white.opacity(0.9))
+                }
+                Spacer(minLength: 0)
+            }
 
             if let lesson = store.nextLesson {
                 Button {
                     router.start(lesson)
                 } label: {
-                    HStack {
+                    HStack(spacing: Space.m) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(store.completedLessonCount == 0 ? "학습 시작" : "이어서 학습")
                                 .font(.system(size: 17, weight: .bold))
@@ -144,142 +166,216 @@ struct HomeView: View {
                 }
                 .buttonStyle(PressStyle())
             } else {
-                Text("모든 레슨을 완료했어요. AI 회화로 실력을 이어 가요.")
+                Text("모든 레슨을 완료했어요. 무한 연습과 AI 회화로 이어 가요.")
                     .font(SayFont.bodyBold)
                     .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(Space.page)
-        .background(SayColor.brandGradient)
+        .background(SayColor.primary)
         .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
     }
 
-    // MARK: - 오늘의 학습
+    // MARK: - 이번 주
 
-    private var todayList: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            SectionTitle(title: "오늘의 학습")
-                .padding(.bottom, Space.xs)
-
-            if let phrase = todayPhrase {
-                todayRow(icon: "quote.bubble.fill", label: "오늘의 핵심 표현", title: phrase.en, detail: phrase.ko, actionIcon: "speaker.wave.2.fill") {
-                    speaker.speak(phrase.en)
-                }
-                Divider().overlay(SayColor.line)
-            }
-            if let word = todayWord {
-                todayRow(icon: "character.book.closed.fill", label: "오늘의 단어", title: word.en, detail: word.ko, actionIcon: "speaker.wave.2.fill") {
-                    speaker.speak(word.en)
-                }
-                Divider().overlay(SayColor.line)
-            }
-            todayRow(icon: todayScenario.icon, label: store.talkedToday ? "오늘의 회화 미션 · 완료" : "오늘의 회화 미션 · +\(XP.talk) XP", title: todayScenario.title, detail: "\(todayScenario.partner)와 3번 이상 주고받기", actionIcon: store.talkedToday ? "checkmark" : "chevron.right") {
-                router.startTalk(todayScenario)
-            }
-            Divider().overlay(SayColor.line)
-            recommendRow
-        }
-    }
-
-    @ViewBuilder
-    private var recommendRow: some View {
-        let weak = store.prioritizedReview
-        if !weak.isEmpty {
-            todayRow(icon: "sparkles", label: "맞춤 추천", title: "약한 표현 \(min(weak.count, 8))개 복습", detail: store.insights.first?.text ?? "자주 틀린 표현부터 다시 연습해요", actionIcon: "chevron.right") {
-                router.session = .review(Array(weak.prefix(8)))
-            }
-        } else if let insight = store.insights.first {
-            todayRow(icon: "sparkles", label: "맞춤 추천", title: "맞춤 분석", detail: insight.text, actionIcon: "chevron.right") {
-                router.tab = 3
-            }
-        } else {
-            todayRow(icon: "sparkles", label: "맞춤 추천", title: "AI와 3분 대화하기", detail: "대화 기록이 쌓이면 약점을 분석해 드려요", actionIcon: "chevron.right") {
-                router.tab = 2
-            }
-        }
-    }
-
-    private func todayRow(icon: String, label: String, title: String, detail: String, actionIcon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: Space.m) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(SayColor.primary)
-                    .frame(width: 44, height: 44)
-                    .background(SayColor.light)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label)
-                        .font(SayFont.small)
-                        .foregroundStyle(SayColor.sub)
-                    Text(title)
-                        .font(SayFont.bodyBold)
-                        .foregroundStyle(SayColor.text)
-                        .multilineTextAlignment(.leading)
-                    Text(detail)
-                        .font(SayFont.caption)
-                        .foregroundStyle(SayColor.sub)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: Space.s)
-                Image(systemName: actionIcon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(actionIcon == "chevron.right" ? SayColor.locked : SayColor.primary)
-                    .frame(width: 32, height: 32)
-            }
-            .padding(.vertical, Space.s)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
-    }
-
-    // MARK: - 주간 목표 · 알림
-
-    private var weeklySection: some View {
+    private var weekStrip: some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            SectionTitle(title: "주간 목표", trailing: "\(min(store.weeklyXP, store.weeklyGoalXP)) / \(store.weeklyGoalXP) XP")
-            SayProgressBar(value: store.weeklyGoalProgress, height: 8)
+            SectionTitle(title: "이번 주", trailing: "\(min(store.weeklyXP, store.weeklyGoalXP)) / \(store.weeklyGoalXP) XP")
             HStack(spacing: 6) {
                 ForEach(Array(store.weekDates.enumerated()), id: \.offset) { index, date in
                     let done = store.xp(on: date) > 0
                     let isToday = store.key(date) == store.todayKey
-                    VStack(spacing: 4) {
+                    VStack(spacing: 6) {
                         Image(systemName: done ? "checkmark" : "circle.fill")
-                            .font(.system(size: done ? 12 : 5, weight: .bold))
+                            .font(.system(size: done ? 13 : 5, weight: .bold))
                             .foregroundStyle(done ? Color.white : SayColor.locked)
-                            .frame(width: 30, height: 30)
+                            .frame(width: 36, height: 36)
                             .background(done ? SayColor.primary : SayColor.surface)
                             .clipShape(Circle())
-                        Text(["월", "화", "수", "목", "금", "토", "일"][index % 7])
-                            .font(.system(size: 11, weight: isToday ? .bold : .medium))
+                            .overlay(Circle().stroke(isToday && !done ? SayColor.primary : Color.clear, lineWidth: 1.5))
+                        Text(dayLabels[index % 7])
+                            .font(.system(size: 12, weight: isToday ? .bold : .medium))
                             .foregroundStyle(isToday ? SayColor.primary : SayColor.sub)
                     }
                     .frame(maxWidth: .infinity)
                 }
             }
-            if !store.data.reminderOn {
-                Button {
-                    router.tab = 4
-                } label: {
-                    HStack(spacing: Space.s) {
-                        Image(systemName: "bell.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("학습 알림을 켜면 매일 잊지 않고 이어 갈 수 있어요")
-                            .font(SayFont.caption)
-                            .multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(SayColor.primary)
-                    .padding(.horizontal, Space.m)
-                    .frame(minHeight: 44)
-                    .background(SayColor.light)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            SayProgressBar(value: store.weeklyGoalProgress, height: 6)
+        }
+    }
+
+    // MARK: - 바로 연습
+
+    private var quickActions: some View {
+        let weak = store.prioritizedReview
+        return VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "바로 연습")
+            LazyVGrid(columns: columns, spacing: Space.m) {
+                actionTile(
+                    icon: todayScenario.icon,
+                    title: "오늘의 회화",
+                    detail: store.talkedToday ? "\(todayScenario.title) · 완료" : "\(todayScenario.title) · +\(XP.talk) XP",
+                    done: store.talkedToday
+                ) {
+                    router.startTalk(todayScenario)
                 }
-                .buttonStyle(PressStyle())
+                actionTile(icon: "infinity", title: "무한 연습", detail: "10문제씩 끝없이", done: false) {
+                    router.session = .practice
+                }
+                actionTile(icon: "mic.fill", title: "발음 연습", detail: "듣고 따라 말하기", done: false) {
+                    router.session = .pronunciation
+                }
+                actionTile(
+                    icon: "arrow.triangle.2.circlepath",
+                    title: "약점 복습",
+                    detail: weak.isEmpty ? "복습할 표현 없음" : "약한 표현 \(min(weak.count, 8))개",
+                    done: false
+                ) {
+                    if weak.isEmpty { router.tab = 3 } else { router.session = .review(Array(weak.prefix(8))) }
+                }
+            }
+            if let insight = store.insights.first {
+                HStack(alignment: .top, spacing: Space.s) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(insight.text)
+                        .font(SayFont.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundStyle(SayColor.primary)
             }
         }
+    }
+
+    private func actionTile(icon: String, title: String, detail: String, done: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                HStack {
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(SayColor.primary)
+                        .frame(width: 42, height: 42)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                    Spacer()
+                    if done {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundStyle(SayColor.success)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(SayFont.bodyBold)
+                        .foregroundStyle(SayColor.text)
+                    Text(detail)
+                        .font(SayFont.small)
+                        .foregroundStyle(SayColor.sub)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+            }
+            .padding(Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(SayColor.light)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    // MARK: - 오늘의 표현 · 단어
+
+    @ViewBuilder
+    private var expressionCard: some View {
+        if let phrase = todayPhrase {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle(title: "오늘의 표현")
+                VStack(alignment: .leading, spacing: Space.l) {
+                    HStack(alignment: .top, spacing: Space.m) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(phrase.en)
+                                .font(SayFont.english)
+                                .foregroundStyle(SayColor.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(phrase.ko)
+                                .font(SayFont.body)
+                                .foregroundStyle(SayColor.sub)
+                        }
+                        Spacer(minLength: 0)
+                        CircleIconButton(icon: "speaker.wave.2.fill", size: 44, tint: .white, background: SayColor.primary) {
+                            speaker.speak(phrase.en)
+                        }
+                        .accessibilityLabel("표현 듣기")
+                    }
+                    if let word = todayWord {
+                        Divider().overlay(SayColor.line)
+                        Button {
+                            speaker.speak(word.en)
+                        } label: {
+                            HStack(spacing: Space.s) {
+                                Text("오늘의 단어")
+                                    .font(SayFont.small)
+                                    .foregroundStyle(SayColor.sub)
+                                Text(word.en)
+                                    .font(SayFont.bodyBold)
+                                    .foregroundStyle(SayColor.text)
+                                Text(word.ko)
+                                    .font(SayFont.body)
+                                    .foregroundStyle(SayColor.primary)
+                                Spacer()
+                                Image(systemName: "speaker.wave.2.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(SayColor.primary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                .padding(Space.l)
+                .overlay(
+                    RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
+                        .stroke(SayColor.line, lineWidth: 1)
+                )
+            }
+        }
+    }
+
+    // MARK: - 리그
+
+    private var leagueCard: some View {
+        Button {
+            showLeague = true
+        } label: {
+            HStack(spacing: Space.m) {
+                Image(systemName: store.league.icon)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(SayColor.primary)
+                    .frame(width: 46, height: 46)
+                    .background(SayColor.light)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("주간 리그 · \(store.league.name)")
+                        .font(SayFont.bodyBold)
+                        .foregroundStyle(SayColor.text)
+                    Text(store.isLoggedIn ? "이번 주 \(store.weeklyXP) XP · 순위 보기" : "계정을 만들면 순위를 겨룰 수 있어요")
+                        .font(SayFont.caption)
+                        .foregroundStyle(SayColor.sub)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SayColor.locked)
+            }
+            .padding(Space.l)
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
+                    .stroke(SayColor.line, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 
     // MARK: - 최근 학습 기록
@@ -321,43 +417,6 @@ struct HomeView: View {
         case "review", "drill": return "arrow.triangle.2.circlepath"
         case "pronunciation": return "mic.fill"
         default: return "book.fill"
-        }
-    }
-
-    // MARK: - 학습 진행
-
-    @ViewBuilder
-    private var progressSection: some View {
-        if let lesson = store.nextLesson, let chapter = Course.shared.chapter(id: lesson.chapterID) {
-            let progress = store.progress(of: chapter)
-            VStack(alignment: .leading, spacing: Space.m) {
-                SectionTitle(title: "학습 진행", trailing: "완료한 레슨 \(store.completedLessonCount)개")
-                Button {
-                    router.tab = 1
-                } label: {
-                    VStack(alignment: .leading, spacing: Space.m) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Level \(chapter.level) · \(chapter.title)")
-                                    .font(SayFont.bodyBold)
-                                    .foregroundStyle(SayColor.text)
-                                Text("다음 레슨: \(lesson.title)")
-                                    .font(SayFont.caption)
-                                    .foregroundStyle(SayColor.sub)
-                            }
-                            Spacer()
-                            Text("\(progress.done)/\(progress.total)")
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(SayColor.primary)
-                        }
-                        SayProgressBar(value: Double(progress.done) / Double(max(1, progress.total)), height: 8)
-                    }
-                    .padding(Space.l)
-                    .background(SayColor.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
-                }
-                .buttonStyle(PressStyle())
-            }
         }
     }
 }
