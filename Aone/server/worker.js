@@ -285,18 +285,21 @@ async function handleTitle(body, env) {
     max_tokens: 400, // 생각(reasoning) 토큰이 포함된다. 너무 작으면 제목이 비어 나온다.
     temperature: 0.2,
   };
+  let detail = "";
   for (const model of TITLE_MODELS) {
     try {
       const out = await env.AI.run(model, input);
       let value = out && out.response;
-      if (typeof value !== "string" && out && out.choices && out.choices[0]) value = out.choices[0].message.content;
+      if (typeof value !== "string" && out && out.choices && out.choices[0] && out.choices[0].message) value = out.choices[0].message.content;
       const title = clean(String(value || "").split("\n")[0].replace(/^["'“”‘’\s]+|["'“”‘’\s.]+$/g, ""), 40);
       if (title) return json({ title });
+      detail += `${model}: empty (${out ? Object.keys(out).join(",") : typeof out}); `;
     } catch (e) {
-      // 다음 모델
+      detail += `${model}: ${String(e && e.message ? e.message : e).slice(0, 160)}; `;
     }
   }
-  return json({ error: "ai_unavailable" }, 503);
+  // detail 은 모델 오류 문구뿐이다. (사용자 글·비밀값 없음) 원인 확인용.
+  return json({ error: "ai_unavailable", detail }, 503);
 }
 
 const ROUTES = { "/v1/chat": handleChat, "/v1/title": handleTitle };
