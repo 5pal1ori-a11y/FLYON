@@ -788,13 +788,20 @@ enum Brain {
         formatter.calendar = context.calendar
         formatter.timeZone = context.calendar.timeZone
         formatter.dateFormat = "M월 d일"
-        let past = context.history
-            .map { (item: $0, score: score($0.text)) }
-            .filter { $0.score > 0 }
-            .sorted { $0.score == $1.score ? $0.item.date > $1.item.date : $0.score > $1.score }
-            .prefix(5)
+        var scoredHistory: [(item: BrainHistoryItem, score: Int)] = []
+        for item in context.history {
+            let value = score(item.text)
+            if value > 0 { scoredHistory.append((item, value)) }
+        }
+        scoredHistory.sort { left, right in
+            left.score == right.score ? left.item.date > right.item.date : left.score > right.score
+        }
+        let past = Array(scoredHistory.prefix(5))
         if !past.isEmpty {
-            lines.append("지난 기록에서 찾았어요.\n" + past.map { "- \(formatter.string(from: $0.item.date)): \($0.item.text)" }.joined(separator: "\n"))
+            let pastLines: [String] = past.map { entry in
+                "- " + formatter.string(from: entry.item.date) + ": " + entry.item.text
+            }
+            lines.append("지난 기록에서 찾았어요.\n" + pastLines.joined(separator: "\n"))
         }
         if lines.isEmpty {
             return "관련된 기억이나 지난 기록을 찾지 못했어요. \"…기억해 줘\"라고 하면 기억해 둘게요."
