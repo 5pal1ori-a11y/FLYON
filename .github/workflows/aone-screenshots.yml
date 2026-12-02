@@ -1,0 +1,97 @@
+name: AONE screenshots
+
+# 시뮬레이터에서 AONE (디버그 빌드)를 띄워 주요 화면을 캡처한다. 화면에 보이는 기록은 예시 값이다.
+# 수동 실행: Actions 탭 > AONE screenshots > Run workflow
+# 결과는 aone-screenshots 브랜치와 artifacts
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [claude/aone]   # 작업 브랜치에서는 올릴 때마다 화면을 다시 찍어 확인한다
+    paths:
+      - "Aone/**"
+      - ".github/workflows/aone-screenshots.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd Aone && xcodegen generate
+
+      - name: Build for simulator (Debug, no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Aone/Aone.xcodeproj \
+            -scheme Aone \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO | tail -5
+
+      - name: Boot simulator and capture
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+          c = c or [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'Aone.app' | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl ui "$UDID" appearance light
+          mkdir -p shots
+
+          shoot() {  # $1 파일 이름, $2 화면 이름, $3 기다릴 시간(초)
+            xcrun simctl terminate "$UDID" "$BID" || true
+            xcrun simctl launch "$UDID" "$BID" -screenshotScreen "$2"
+            sleep "${3:-7}"
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
+
+          shoot 01-consent consent
+          shoot 02-home home
+          shoot 03-chat chat
+          shoot 04-chat-approval chat-approval
+          shoot 05-documents documents
+          shoot 06-document document
+          shoot 07-automations automations
+          shoot 08-integrations integrations
+          shoot 09-settings settings
+          xcrun simctl ui "$UDID" appearance dark
+          shoot 10-home-dark home
+          shoot 11-chat-dark chat
+          ls -la shots
+
+      - name: Push screenshots to aone-screenshots branch
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "out/$(basename "${f%.png}").jpg" >/dev/null; done
+          cd out
+          git init -q -b aone-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "AONE screenshots (run ${{ github.run_id }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" aone-screenshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aone-screenshots
+          path: shots/*.png
+          retention-days: 7
