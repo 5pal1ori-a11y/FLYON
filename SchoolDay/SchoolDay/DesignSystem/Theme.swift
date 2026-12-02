@@ -34,15 +34,17 @@ extension Color {
     static let sdPrimarySoft = Color(light: 0xEAF2FF, dark: 0x1D2B42)
 
     // 바탕: 화면은 흰색, 카드는 아주 옅은 회색 면. (다크에서는 검정 바탕에 한 단계 밝은 면)
-    static let sdBackground = Color(light: 0xF5F6F8, dark: 0x16181C)
+    static let sdBackground = Color(light: 0xFFFFFF, dark: 0x17191D)
+    /// 섹션과 섹션 사이를 나누는 굵은 회색 띠
+    static let sdBand = Color(light: 0xF2F4F6, dark: 0x0F1114)
     /// 카드 면. 밝은 화면에서는 흰 면에 가는 테두리(sdCardBorder)로 구분한다.
-    static let sdSurface = Color(light: 0xFFFFFF, dark: 0x212429)
+    static let sdSurface = Color(light: 0xFFFFFF, dark: 0x22252B)
     static let sdCardBorder = Color(light: 0xE9EDF2, dark: 0x2D3138)
     /// 칩·둥근 버튼·입력칸처럼 살짝 눌린 면
-    static let sdFill = Color(light: 0xF2F4F7, dark: 0x2B2F36)
+    static let sdFill = Color(light: 0xF2F4F6, dark: 0x2A2D34)
     static let sdSeparator = Color(light: 0xE9EDF2, dark: 0x2D3138)
     /// 설정처럼 목록으로 된 화면의 바탕 (목록 줄은 시스템 기본 면)
-    static let sdGrouped = Color(light: 0xF5F6F8, dark: 0x16181C)
+    static let sdGrouped = Color(light: 0xF2F4F6, dark: 0x0F1114)
 
     // 글자
     static let sdText = Color(light: 0x191F28, dark: 0xF2F4F6)

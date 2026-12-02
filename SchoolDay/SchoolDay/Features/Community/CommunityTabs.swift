@@ -120,6 +120,7 @@ struct PostFeedList: View {
                     SDStateMessage(systemImage: "square.and.pencil", title: emptyTitle, message: emptyMessage)
                 }
             } else {
+                LazyVStack(spacing: 0) {
                 ForEach(Array(model.posts.enumerated()), id: \.element.id) { index, post in
                     NavigationLink(value: post) {
                         HStack(alignment: .top, spacing: SDSpace.m) {
@@ -140,7 +141,8 @@ struct PostFeedList: View {
                     }
                 }
                 if model.isLoadingMore {
-                    ProgressView().frame(maxWidth: .infinity)
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, SDSpace.m)
+                }
                 }
             }
         }

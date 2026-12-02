@@ -79,13 +79,16 @@ struct ScheduleView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: SDSpace.xxl) {
+            // 달력 · 선택한 날 · 이번 달 목록을 카드 대신 굵은 회색 띠로 나눈다.
+            VStack(alignment: .leading, spacing: SDSpace.xl) {
                 VStack(alignment: .leading, spacing: SDSpace.l) {
                     if model.isStale { SDNotice(kind: .stale) }
                     if model.isTruncated { SDNotice(kind: .truncated) }
                     calendar
                 }
+                SDBand()
                 selectedDaySection
+                SDBand()
                 monthSection
             }
             .padding(.horizontal, SDSpace.xl)
@@ -156,7 +159,7 @@ struct ScheduleView: View {
             }
             .padding(.horizontal, SDSpace.s)
             .padding(.vertical, SDSpace.m)
-            .sdCard()
+
 
             legend
         }
@@ -263,9 +266,9 @@ struct ScheduleView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, SDSpace.l)
-                .padding(.vertical, SDSpace.xs)
-                .sdCard()
+
+
+
             }
         }
     }
@@ -327,7 +330,7 @@ struct ScheduleView: View {
         if !groups.isEmpty {
             VStack(alignment: .leading, spacing: SDSpace.m) {
                 SDSectionHeader(title: SDCalendar.string(model.month, "M월 일정"), detail: "\(groups.count)개")
-                EventGroupList(groups: groups)
+                EventGroupList(groups: groups, flat: true)
             }
         }
     }

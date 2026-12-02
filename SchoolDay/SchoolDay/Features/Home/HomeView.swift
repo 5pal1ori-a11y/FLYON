@@ -34,14 +34,16 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: Binding(get: { app.homePath }, set: { app.homePath = $0 })) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: SDSpace.l) {
-                        header
-                        nowSection
-                        if model.isStale { SDNotice(kind: .stale) }
-                        if model.isTruncated { SDNotice(kind: .truncated) }
-                    }
-                    ForEach(order, id: \.self) { section in
+                // 흰 화면 위에 섹션을 그대로 놓고, 섹션 사이는 굵은 회색 띠로 나눈다. (카드를 쌓지 않는다)
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                        .padding(.bottom, SDSpace.l)
+                    shortcuts
+                        .padding(.bottom, SDSpace.l)
+                    nowSection
+                    if model.isStale { SDNotice(kind: .stale).padding(.top, SDSpace.m) }
+                    if model.isTruncated { SDNotice(kind: .truncated).padding(.top, SDSpace.m) }
+                    ForEach(order.filter { $0 != .shortcuts }, id: \.self) { section in
                         sectionView(section)
                     }
                 }
@@ -77,12 +79,35 @@ struct HomeView: View {
 
     @ViewBuilder
     private func sectionView(_ section: Section) -> some View {
+        let content = sectionContent(section)
+        if isVisible(section) {
+            VStack(alignment: .leading, spacing: 0) {
+                SDBand().padding(.top, SDSpace.xl)
+                content.padding(.top, SDSpace.l)
+            }
+        }
+    }
+
+    /// 데이터가 없어 통째로 숨기는 섹션 (빈 띠가 남지 않게)
+    private func isVisible(_ section: Section) -> Bool {
+        switch section {
+        case .timetable:
+            if case .loaded(let entries) = model.timetable { return !app.periods(on: today, weekEntries: entries).isEmpty }
+            return false
+        case .community: return CommunityAPI.isConfigured || DebugScreenshot.screen != nil
+        case .mealTalk: return (CommunityAPI.isConfigured && community.isJoined) || DebugScreenshot.screen != nil
+        default: return true
+        }
+    }
+
+    @ViewBuilder
+    private func sectionContent(_ section: Section) -> some View {
         switch section {
         case .timetable: todayTimetable
         case .meal: mealSection
         case .schedule: scheduleSection
-        case .community: if CommunityAPI.isConfigured || DebugScreenshot.screen != nil { communitySection }
-        case .mealTalk: if (CommunityAPI.isConfigured && community.isJoined) || DebugScreenshot.screen != nil { mealTalkSection }
+        case .community: communitySection
+        case .mealTalk: mealTalkSection
         case .shortcuts: shortcuts
         }
     }
@@ -161,7 +186,7 @@ struct HomeView: View {
                 withAnimation(.snappy(duration: 0.2)) { app.toggleHomeSection(id.rawValue) }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: SDSpace.s) {
-                    Text(title).font(.sdSection).foregroundStyle(Color.sdText)
+                    Text(title).font(.system(size: 19, weight: .bold)).foregroundStyle(Color.sdText)
                     if let detail {
                         Text(detail).font(.sdCaption).foregroundStyle(Color.sdSubText).lineLimit(1)
                     }
@@ -184,7 +209,6 @@ struct HomeView: View {
                     .accessibilityLabel(moreLabel ?? more)
             }
         }
-        .padding(.horizontal, SDSpace.xs)
     }
 
     private func isOpen(_ id: Section) -> Bool { !app.collapsedHomeSections.contains(id.rawValue) }
@@ -283,12 +307,11 @@ struct HomeView: View {
                         } else {
                             ForEach(Array(todayMeals.enumerated()), id: \.element.id) { index, meal in
                                 HomeMealBlock(meal: meal)
-                                if index < todayMeals.count - 1 { SDMenuDivider(inset: SDSpace.l) }
+                                if index < todayMeals.count - 1 { SDMenuDivider(inset: 0) }
                             }
                         }
                         tomorrowPreview
                     }
-                    .sdCard()
                 }
             }
         }
@@ -307,18 +330,18 @@ struct HomeView: View {
         return HStack(alignment: .firstTextBaseline, spacing: SDSpace.m) {
             Text("내일")
                 .font(.sdCaptionStrong)
-                .foregroundStyle(Color.sdSecondaryText)
+                .foregroundStyle(Color.sdPrimary)
+                .padding(.horizontal, SDSpace.s)
+                .padding(.vertical, 3)
+                .background(Color.sdPrimarySoft, in: Capsule())
             Text(meal.map { $0.dishes.map(\.name).joined(separator: ", ") } ?? "등록된 급식 정보가 없어요")
-                .font(.sdCaption)
-                .foregroundStyle(Color.sdSubText)
+                .font(.sdSub)
+                .foregroundStyle(Color.sdSecondaryText)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, SDSpace.l)
-        .padding(.vertical, SDSpace.m)
+        .padding(.top, SDSpace.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.sdFill.opacity(0.6))
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: SDRadius.card, bottomTrailingRadius: SDRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -346,7 +369,7 @@ struct HomeView: View {
                     if groups.isEmpty {
                         SDCard { SDStateMessage(systemImage: "calendar", title: "다가오는 일정이 없어요") }
                     } else {
-                        EventGroupList(groups: Array(groups.prefix(3)), today: today)
+                        EventGroupList(groups: Array(groups.prefix(3)), today: today, flat: true)
                     }
                 }
             }
@@ -380,7 +403,7 @@ struct HomeView: View {
                                 .foregroundStyle(Color.sdSubText.opacity(0.6))
                         }
                         .padding(SDSpace.l)
-                        .sdCard()
+                        .background(Color.sdFill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -411,7 +434,7 @@ struct HomeView: View {
                                 .foregroundStyle(Color.sdSubText.opacity(0.6))
                         }
                         .padding(SDSpace.l)
-                        .sdCard()
+                        .background(Color.sdFill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -450,33 +473,32 @@ struct HomeView: View {
     // MARK: 바로가기
 
     private var shortcuts: some View {
-        VStack(alignment: .leading, spacing: SDSpace.s) {
-            sectionHeader(.shortcuts, title: "바로가기")
-            if isOpen(.shortcuts) {
-                HStack(alignment: .top, spacing: 0) {
-                    Button {
-                        app.open(.timetable)
-                    } label: {
-                        ShortcutLabel(title: "전체 시간표", systemImage: "calendar.day.timeline.left")
-                    }
-                    Button {
-                        app.mealMode = .weekly
-                        app.open(.meal)
-                    } label: {
-                        ShortcutLabel(title: "주간 급식", systemImage: "fork.knife")
-                    }
-                    NavigationLink(value: HomeRoute.schedule) {
-                        ShortcutLabel(title: "학사 일정", systemImage: "calendar")
-                    }
-                    NavigationLink(value: HomeRoute.schoolInfo) {
-                        ShortcutLabel(title: "학교 정보", systemImage: "building.columns")
-                    }
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, SDSpace.m)
-                .sdCard()
+        HStack(alignment: .top, spacing: 0) {
+            Button {
+                app.open(.timetable)
+            } label: {
+                ShortcutLabel(title: "시간표", systemImage: "calendar.day.timeline.left")
+            }
+            Button {
+                app.mealMode = .weekly
+                app.open(.meal)
+            } label: {
+                ShortcutLabel(title: "주간 급식", systemImage: "fork.knife")
+            }
+            NavigationLink(value: HomeRoute.schedule) {
+                ShortcutLabel(title: "학사 일정", systemImage: "calendar")
+            }
+            Button {
+                app.openCommunity(channel: nil)
+            } label: {
+                ShortcutLabel(title: "커뮤니티", systemImage: "bubble.left.and.bubble.right")
+            }
+            NavigationLink(value: HomeRoute.schoolInfo) {
+                ShortcutLabel(title: "학교 정보", systemImage: "building.columns")
             }
         }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -SDSpace.s)
     }
 }
 
@@ -632,7 +654,7 @@ private struct NowBlock: View {
         }
         .padding(SDSpace.xl)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sdCard(radius: SDRadius.hero)
+        .background(Color.sdFill, in: RoundedRectangle(cornerRadius: SDRadius.hero, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -670,8 +692,6 @@ private struct TodayList: View {
                 .overlay(alignment: .top) { Rectangle().fill(Color.sdSeparator).frame(height: 1) }
             }
         }
-        .padding(.horizontal, SDSpace.l)
-        .sdCard()
     }
 
     private func row(_ item: DisplayPeriod, status: PeriodStatus) -> some View {
@@ -681,9 +701,16 @@ private struct TodayList: View {
         return HStack(spacing: SDSpace.m) {
             Text("\(item.period)")
                 .font(.sdNumber)
-                .foregroundStyle(isCurrent ? Color.white : (isDone ? Color.sdSubText : tone.ink))
+                .foregroundStyle(isCurrent ? Color.white : (isDone ? Color.sdSubText : Color.sdSecondaryText))
                 .frame(width: 36, height: 36)
-                .background(isCurrent ? Color.sdHero : (isDone ? Color.sdFill : tone.fill), in: Circle())
+                .background(isCurrent ? Color.sdHero : Color.sdFill, in: Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    // 과목 색은 작은 점으로만 (시간표 탭과 같은 색)
+                    if !isCurrent && !isDone {
+                        Circle().fill(tone.ink).frame(width: 8, height: 8)
+                            .overlay(Circle().strokeBorder(Color.sdBackground, lineWidth: 2))
+                    }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.subject)
                     .font(.sdBodyStrong)
@@ -766,7 +793,7 @@ private struct HomeMealBlock: View {
                     .foregroundStyle(Color.sdSubText)
             }
         }
-        .padding(SDSpace.l)
+        .padding(.vertical, SDSpace.m)
     }
 }
 
@@ -809,8 +836,6 @@ private struct PostSummaryList: View {
                 if index < posts.count - 1 { SDMenuDivider(inset: 0) }
             }
         }
-        .padding(.horizontal, SDSpace.l)
-        .sdCard()
     }
 }
 
@@ -822,7 +847,7 @@ private struct ShortcutLabel: View {
 
     var body: some View {
         VStack(spacing: SDSpace.s) {
-            SDIconTile(systemImage: systemImage, size: 44)
+            SDIconTile(systemImage: systemImage, size: 48, isBrand: true)
             Text(title)
                 .font(.sdCaptionStrong)
                 .foregroundStyle(Color.sdSecondaryText)

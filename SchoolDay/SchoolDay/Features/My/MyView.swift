@@ -115,7 +115,7 @@ struct MyView: View {
                 .padding(.bottom, SDSpace.xxl)
             }
             .buttonStyle(.plain)
-            .background(Color.sdBackground)
+            .background(Color.sdGrouped)
             .navigationTitle("MY")
             .sensoryFeedback(.success, trigger: didRefresh) { _, new in new }
             .sheet(isPresented: $isEditingStudent) {

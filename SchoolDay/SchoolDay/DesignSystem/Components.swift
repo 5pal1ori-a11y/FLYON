@@ -2,6 +2,44 @@ import SwiftUI
 
 // MARK: - 면
 
+/// 섹션 사이의 굵은 회색 띠. 화면 좌우 끝까지 닿는다. (부모의 좌우 여백만큼 바깥으로 늘린다)
+struct SDBand: View {
+    var horizontalInset: CGFloat = SDSpace.xl
+
+    var body: some View {
+        Color.sdBand
+            .frame(height: 10)
+            .padding(.horizontal, -horizontalInset)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 카드 없이 배경 위에 바로 놓는 섹션 머리줄: 큰 제목 + 오른쪽 "전체 보기 ›"
+struct SDFlatHeader: View {
+    let title: String
+    var detail: String? = nil
+    var more: String? = nil
+    var moreLabel: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: SDSpace.s) {
+            Text(title)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(Color.sdText)
+            if let detail {
+                Text(detail).font(.sdSub).foregroundStyle(Color.sdSubText).lineLimit(1)
+            }
+            Spacer(minLength: SDSpace.s)
+            if let more, let action {
+                Button(action: action) { SDMoreLabel(title: more) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(moreLabel ?? more)
+            }
+        }
+    }
+}
+
 extension View {
     /// 카드 면: 흰 바탕 + 가는 테두리. 그림자는 쓰지 않는다.
     func sdCard(radius: CGFloat = SDRadius.card) -> some View {
@@ -453,7 +491,8 @@ enum ClassMoment {
 
 /// 급식 메뉴 한 줄. 음식 이름이 주인공이고, 알레르기 정보는 아래에 작은 글씨로 따로 둔다.
 struct DishRow: View {
-    enum AllergenStyle { case hidden, names }
+    /// hidden: 표시 안 함, numbers: 오른쪽에 번호만, names: 번호 + 아래에 이름
+    enum AllergenStyle { case hidden, numbers, names }
 
     let dish: Dish
     var mark: DishMark = .none
@@ -479,7 +518,7 @@ struct DishRow: View {
                         .accessibilityLabel("싫어하는 메뉴")
                 }
                 Spacer(minLength: SDSpace.s)
-                if allergens == .names, !dish.allergens.isEmpty {
+                if allergens != .hidden, !dish.allergens.isEmpty {
                     Text(dish.allergens.map(String.init).joined(separator: "."))
                         .font(.caption)
                         .monospacedDigit()
@@ -643,9 +682,11 @@ struct EventGroupRow: View {
 struct EventGroupList: View {
     let groups: [EventGroup]
     var today: Date = Date()
+    /// true면 카드 없이 배경 위에 바로 나열한다.
+    var flat = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        let list = VStack(spacing: 0) {
             ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                 EventGroupRow(group: group, today: today)
                     .padding(.vertical, SDSpace.m)
@@ -654,9 +695,14 @@ struct EventGroupList: View {
                 }
             }
         }
-        .padding(.horizontal, SDSpace.l)
-        .padding(.vertical, SDSpace.xs)
-        .sdCard()
+        if flat {
+            list
+        } else {
+            list
+                .padding(.horizontal, SDSpace.l)
+                .padding(.vertical, SDSpace.xs)
+                .sdCard()
+        }
     }
 }
 

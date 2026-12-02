@@ -364,10 +364,10 @@ struct CommunityView: View {
                     HotStrip(posts: feed.hot, isSample: isSample)
                 }
 
-                Text(feed.scope == .school ? "우리 학교 최신 글" : "전체 최신 글")
-                    .font(.sdSection)
-                    .foregroundStyle(Color.sdText)
-                    .padding(.horizontal, SDSpace.xs)
+                if !feed.hot.isEmpty { SDBand() }
+
+                SDFlatHeader(title: feed.scope == .school ? "우리 학교 최신 글" : "최신 글")
+                    .padding(.bottom, -SDSpace.s)
 
                 PostFeedList(model: feed, isSample: isSample, emptyTitle: "아직 글이 없어요", emptyMessage: "첫 번째 글을 남겨 보세요.")
             }
@@ -512,44 +512,66 @@ struct PostRow: View {
     let post: CommunityPost
 
     var body: some View {
-        VStack(alignment: .leading, spacing: SDSpace.m) {
-            HStack(alignment: .top) {
-                PostMeta(nickname: post.nickname, level: post.level, createdAt: post.created_at)
-                SDTag(
-                    text: CommunityChannel.title(for: post.channel),
-                    foreground: .sdSecondaryText, background: .sdFill
-                )
+        VStack(alignment: .leading, spacing: 10) {
+            // 글쓴이 줄: 표식 · 닉네임 · 게시판 · 시간
+            HStack(spacing: 10) {
+                AuthorBadge(level: post.level, size: 36)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(post.nickname)
+                            .font(.sdSubStrong)
+                            .foregroundStyle(Color.sdText)
+                            .lineLimit(1)
+                        if post.mine {
+                            Text("내 글").font(.sdMicro).foregroundStyle(Color.sdPrimary)
+                        }
+                    }
+                    HStack(spacing: 4) {
+                        Text(CommunityChannel.title(for: post.channel))
+                            .foregroundStyle(Color.sdPrimary)
+                        Text("·")
+                        Text([post.level.isEmpty ? "" : "\(post.level)", CommunityTime.relative(post.created_at)]
+                            .filter { !$0.isEmpty }.joined(separator: " · "))
+                    }
+                    .font(.caption)
+                    .foregroundStyle(Color.sdSubText)
+                    .lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            VStack(alignment: .leading, spacing: SDSpace.xs) {
+
+            VStack(alignment: .leading, spacing: 4) {
                 Text(post.title)
-                    .font(.sdBodyStrong)
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.sdText)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(post.body)
-                    .font(.sdSub)
+                    .font(.system(size: 15))
                     .foregroundStyle(Color.sdSecondaryText)
-                    .lineLimit(2)
+                    .lineSpacing(2)
+                    .lineLimit(3)
                     .multilineTextAlignment(.leading)
             }
+
             HStack(spacing: SDSpace.l) {
                 Label("\(post.like_count)", systemImage: post.liked ? "heart.fill" : "heart")
-                    .foregroundStyle(post.liked ? Color.sdPrimary : Color.sdSubText)
+                    .foregroundStyle(post.liked ? Color.sdDanger : Color.sdSubText)
                     .accessibilityLabel("추천 \(post.like_count)")
                 Label("\(post.comment_count)", systemImage: "bubble.right")
                     .foregroundStyle(Color.sdSubText)
                     .accessibilityLabel("댓글 \(post.comment_count)")
-                if post.mine {
-                    Spacer()
-                    Text("내 글").font(.sdMicro).foregroundStyle(Color.sdSubText)
-                }
+                Spacer()
             }
             .font(.sdCaptionStrong)
             .monospacedDigit()
+            .padding(.top, 2)
         }
-        .padding(SDSpace.l)
+        .padding(.vertical, SDSpace.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sdCard()
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color.sdSeparator).frame(height: 1)
+        }
         .contentShape(Rectangle())
     }
 }

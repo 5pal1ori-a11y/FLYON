@@ -49,7 +49,16 @@ enum SDIconStyle {
     ]
 
     static func symbol(for name: String) -> String { table[name]?.symbol ?? name }
-    static func tone(for name: String) -> SDTone { table[name]?.tone ?? SubjectColor.neutral }
+    /// 아이콘 색은 한 가지로 통일한다: 회색 면 위의 진한 회색. (오류만 붉은색)
+    static func tone(for name: String) -> SDTone {
+        if name == "exclamationmark.triangle" { return EventKind.holiday.tone }
+        // 끼니 아이콘(해돋이 · 해 · 달)은 구분을 위해 고유 색을 유지한다.
+        if ["sunrise", "sun.max", "moon.stars"].contains(name), let tone = table[name]?.tone { return tone }
+        return SDTone(fillLight: 0xF2F4F6, fillDark: 0x2A2D34, inkLight: 0x4E5968, inkDark: 0xC5CBD3)
+    }
+
+    /// 브랜드 강조 아이콘 (홈 바로가기 등)
+    static let brand = SDTone(fillLight: 0xEAF2FF, fillDark: 0x1D2B42, inkLight: 0x3985F7, inkDark: 0x6EA8FB)
 }
 
 /// 파스텔 타일 위의 아이콘. 크기만 정하면 모서리와 아이콘 크기는 비율로 맞춘다.
@@ -59,9 +68,11 @@ struct SDIconTile: View {
     let systemImage: String
     var size: CGFloat = 32
     var shape: Shape = .rounded
+    /// 블루 강조 아이콘으로 그릴지
+    var isBrand = false
 
     var body: some View {
-        let tone = SDIconStyle.tone(for: systemImage)
+        let tone = isBrand ? SDIconStyle.brand : SDIconStyle.tone(for: systemImage)
         Image(systemName: SDIconStyle.symbol(for: systemImage))
             .font(.system(size: size * 0.46, weight: .semibold))
             .symbolRenderingMode(.hierarchical)

@@ -235,12 +235,13 @@ struct TimetableView: View {
                         for: periods, settings: app.periodSettings,
                         isToday: SDCalendar.isSameDay(clock, model.selectedDay), nowMinutes: now
                     )
-                    VStack(spacing: SDSpace.s) {
+                    VStack(spacing: 0) {
                         if SDCalendar.isSameDay(clock, model.selectedDay) {
                             NowBar(
                                 moment: ClassMoment.resolve(periods: periods, settings: app.periodSettings, nowMinutes: now),
                                 settings: app.periodSettings
                             )
+                            .padding(.bottom, SDSpace.s)
                         }
                         ForEach(periods) { item in
                             Button {
@@ -267,10 +268,10 @@ struct TimetableView: View {
                 } label: {
                     Label("교시 추가", systemImage: "plus")
                         .font(.sdSubStrong)
-                        .foregroundStyle(Color.sdSecondaryText)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(Color.sdFill, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
-                        .padding(.leading, 60)
+                        .foregroundStyle(Color.sdPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .padding(.leading, SDSpace.m)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
@@ -375,10 +376,10 @@ struct TimetableView: View {
     private func weekCell(day: Date, period: Int, item: DisplayPeriod?, status: PeriodStatus) -> some View {
         let isCurrent = status == .current
         let fill: Color = {
-            guard let item else { return Color.sdFill.opacity(0.5) }
-            if isCurrent { return Color.sdHero }
-            return SubjectColor.tone(index: item.colorIndex, subject: item.subject).fill
+            guard item != nil else { return Color.sdFill.opacity(0.5) }
+            return isCurrent ? Color.sdHero : Color.sdFill
         }()
+        let marker: Color = item.map { SubjectColor.tone(index: $0.colorIndex, subject: $0.subject).ink } ?? .clear
         return Button {
             model.selectedDay = day
             if let item {
@@ -393,7 +394,12 @@ struct TimetableView: View {
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 2)
                 .frame(maxWidth: .infinity, minHeight: 54, maxHeight: 54)
-                .background(fill, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(alignment: .top) {
+                    if !isCurrent {
+                        Capsule().fill(marker).frame(height: 3).padding(.horizontal, 8).padding(.top, 4)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .disabled(item == nil)
@@ -405,21 +411,25 @@ struct TimetableView: View {
         let start = app.periodSettings.range(for: app.periodSettings.lunchAfterPeriod).end
         let end = start + app.periodSettings.lunchMinutes
         return HStack(spacing: SDSpace.m) {
-            Image(systemName: "fork.knife")
-                .font(.caption)
-                .frame(width: 48, alignment: .trailing)
-            Text("점심시간 \(PeriodSettings.clock(start)) – \(PeriodSettings.clock(end))")
+            Text("점심")
+                .font(.sdCaptionStrong)
+                .frame(width: 44, alignment: .leading)
+            Image(systemName: "fork.knife").font(.caption)
+            Text("\(PeriodSettings.clock(start)) – \(PeriodSettings.clock(end))")
                 .font(.sdCaption)
                 .monospacedDigit()
             Spacer(minLength: 0)
         }
         .foregroundStyle(Color.sdSubText)
-        .padding(.vertical, SDSpace.xs)
+        .padding(.vertical, SDSpace.m)
+        .padding(.horizontal, SDSpace.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.sdFill.opacity(0.6))
         .accessibilityElement(children: .combine)
     }
 }
 
-/// 시간표 한 교시: 왼쪽에 시각, 오른쪽에 과목 블록
+/// 시간표 한 교시: 교시·시각 | 과목 색 막대 | 과목·교실. 줄 사이는 가는 선, 지금 수업만 블루로 칠한다.
 private struct PeriodBlockRow: View {
     let item: DisplayPeriod
     let settings: PeriodSettings
@@ -434,69 +444,70 @@ private struct PeriodBlockRow: View {
         let tone = SubjectColor.tone(index: item.colorIndex, subject: item.subject)
 
         HStack(alignment: .center, spacing: SDSpace.m) {
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(item.period)교시")
+                    .font(.sdCaptionStrong)
+                    .foregroundStyle(isCurrent ? Color.sdPrimary : Color.sdSubText)
                 Text(PeriodSettings.clock(range.start))
-                    .font(.sdSubStrong)
+                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
                     .foregroundStyle(isCurrent ? Color.sdPrimary : (isDone ? Color.sdSubText : Color.sdText))
-                Text(PeriodSettings.clock(range.end))
-                    .font(.sdCaption)
-                    .foregroundStyle(Color.sdSubText)
             }
             .monospacedDigit()
-            .frame(width: 48, alignment: .trailing)
+            .frame(width: 44, alignment: .leading)
 
-            HStack(spacing: SDSpace.m) {
-                Text("\(item.period)")
-                    .font(.sdNumber)
-                    .foregroundStyle(isCurrent ? Color.white : (isDone ? Color.sdSubText : tone.ink))
-                    .frame(width: 20)
+            Capsule()
+                .fill(isCurrent ? Color.sdHero : (isDone ? Color.sdSeparator : tone.ink))
+                .frame(width: 4, height: 38)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: SDSpace.xs) {
-                        Text(item.subject)
-                            .font(.sdBodyStrong)
-                            .foregroundStyle(isCurrent ? Color.white : (isDone ? Color.sdSubText : Color.sdText))
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        if item.isEdited {
-                            Image(systemName: "pencil")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(isCurrent ? Color.white.opacity(0.8) : tone.ink)
-                                .accessibilityLabel("직접 수정함")
-                        }
-                    }
-                    let extra = [item.room, item.memo].filter { !$0.isEmpty }.joined(separator: " · ")
-                    if !extra.isEmpty {
-                        Text(extra)
-                            .font(.sdCaption)
-                            .foregroundStyle(isCurrent ? Color.white.opacity(0.85) : Color.sdSecondaryText)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: SDSpace.xs) {
+                    Text(item.subject)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(isDone ? Color.sdSubText : Color.sdText)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if item.isEdited {
+                        Image(systemName: "pencil")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Color.sdSubText)
+                            .accessibilityLabel("직접 수정함")
                     }
                 }
-
-                Spacer(minLength: SDSpace.s)
-
-                if isCurrent {
-                    Text("\(ClassMoment.durationText(max(range.end - nowMinutes, 0))) 남음")
-                        .font(.sdCaptionStrong)
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
-                } else if status == .next {
-                    SDTag(text: "다음", foreground: tone.ink, background: Color.white.opacity(0.7))
-                } else if isDone {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Color.sdSubText.opacity(0.7))
-                        .accessibilityLabel("끝남")
-                }
+                Text(([PeriodSettings.clock(range.start) + " – " + PeriodSettings.clock(range.end)] + [item.room, item.memo].filter { !$0.isEmpty }).joined(separator: " · "))
+                    .font(.sdCaption)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.sdSubText)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
-            .padding(.horizontal, SDSpace.l)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            .background(
-                isCurrent ? Color.sdHero : (isDone ? Color.sdFill : tone.fill),
-                in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous)
-            )
+
+            Spacer(minLength: SDSpace.s)
+
+            if isCurrent {
+                Text("\(ClassMoment.durationText(max(range.end - nowMinutes, 0))) 남음")
+                    .font(.sdCaptionStrong)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, SDSpace.s)
+                    .padding(.vertical, 5)
+                    .background(Color.sdHero, in: Capsule())
+            } else if status == .next {
+                SDTag(text: "다음", foreground: .sdPrimary, background: .sdPrimarySoft)
+            } else if isDone {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Color.sdSubText.opacity(0.7))
+                    .accessibilityLabel("끝남")
+            }
+        }
+        .padding(.vertical, SDSpace.m)
+        .padding(.horizontal, SDSpace.m)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .background(isCurrent ? Color.sdPrimarySoft : Color.clear, in: RoundedRectangle(cornerRadius: SDRadius.control, style: .continuous))
+        .overlay(alignment: .bottom) {
+            if !isCurrent {
+                Rectangle().fill(Color.sdSeparator).frame(height: 1).padding(.leading, 72)
+            }
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

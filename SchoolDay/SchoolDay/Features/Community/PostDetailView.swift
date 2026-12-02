@@ -161,9 +161,8 @@ struct PostDetailView: View {
             .padding(.top, SDSpace.xs)
             .sensoryFeedback(.selection, trigger: post.liked)
         }
-        .padding(SDSpace.l)
+        .padding(.vertical, SDSpace.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .sdCard()
     }
 
     /// 공유할 글 내용 (닉네임은 넣지 않는다)
@@ -189,6 +188,7 @@ struct PostDetailView: View {
 
     @ViewBuilder
     private var commentSection: some View {
+        SDBand()
         SDSectionHeader(title: "댓글", detail: isLoaded ? "\(comments.count)개" : nil)
         if let loadError {
             SDCard {
@@ -214,8 +214,6 @@ struct PostDetailView: View {
                     if index < rows.count - 1 { SDMenuDivider(inset: row.isReply ? 36 : 0) }
                 }
             }
-            .padding(.horizontal, SDSpace.l)
-            .sdCard()
         }
     }
 

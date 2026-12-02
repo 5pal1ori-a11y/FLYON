@@ -168,7 +168,7 @@ struct MealView: View {
                 .padding(.horizontal, SDSpace.xl)
                 .padding(.bottom, SDSpace.xxl)
             }
-            .background(Color.sdBackground)
+            .background(Color.sdGrouped)
             .navigationTitle("급식")
             .toolbar {
                 if let meal = shareMeal {
@@ -469,15 +469,14 @@ private struct MealMenu: View {
                                 Label(mark == .disliked ? "싫어하는 메뉴에서 빼기" : "싫어하는 메뉴", systemImage: "hand.thumbsdown")
                             }
                         } label: {
-                            DishRow(dish: dish, mark: mark)
-                                .padding(.vertical, SDSpace.m)
-                                .frame(minHeight: 48)
+                            // 줄 사이 선 없이 넉넉한 행간으로 메뉴만 읽히게 한다. 알레르기는 오른쪽 작은 번호.
+                            DishRow(dish: dish, mark: mark, allergens: .numbers)
+                                .padding(.vertical, 9)
+                                .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if index < meal.dishes.count - 1 {
-                            Rectangle().fill(Color.sdSeparator).frame(height: 1)
-                        }
+                        .padding(.top, index == 0 ? SDSpace.s : 0)
                     }
                 }
             }
@@ -487,7 +486,7 @@ private struct MealMenu: View {
             .sdCard()
 
             if showsHint {
-                Text("음식 이름 아래 작은 글씨는 알레르기 유발 식품이에요. 메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
+                Text("메뉴 오른쪽 숫자는 알레르기 유발 식품 번호예요. 메뉴를 누르면 좋아하는 메뉴 · 싫어하는 메뉴로 표시할 수 있어요.")
                     .font(.sdCaption)
                     .foregroundStyle(Color.sdSubText)
                     .padding(.horizontal, SDSpace.xs)
@@ -509,12 +508,13 @@ private struct MealFacts: View {
                 SDSectionHeader(title: "이 식단의 알레르기 유발 식품", detail: "\(meal.allergenCodes.count)가지")
                 SDFlowLayout(spacing: 6) {
                     ForEach(meal.allergenCodes, id: \.self) { code in
-                        Text(Allergen.name(code))
+                        Text("\(code) \(Allergen.name(code))")
                             .font(.sdCaptionStrong)
+                            .monospacedDigit()
                             .foregroundStyle(Color.sdSecondaryText)
                             .padding(.horizontal, SDSpace.m)
                             .frame(minHeight: 30)
-                            .background(Color.sdFill, in: Capsule())
+                            .background(Color.sdSurface, in: Capsule())
                     }
                 }
                 .padding(.horizontal, SDSpace.xs)
