@@ -355,7 +355,7 @@ struct ProfileView: View {
                     month = calendar.date(byAdding: .month, value: -1, to: start) ?? month
                 }
                 .accessibilityLabel("이전 달")
-                Text("\(calendar.component(.year, from: start))년 \(calendar.component(.month, from: start))월")
+                Text("\(String(calendar.component(.year, from: start)))년 \(calendar.component(.month, from: start))월")
                     .font(SayFont.bodyBold)
                     .foregroundStyle(SayColor.text)
                     .monospacedDigit()
