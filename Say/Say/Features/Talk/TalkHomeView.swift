@@ -84,5 +84,6 @@ struct TalkHomeView: View {
             .padding(.bottom, Space.xxl)
         }
         .background(SayColor.background)
+        .statusBarCover()
     }
 }

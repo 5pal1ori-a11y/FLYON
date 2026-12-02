@@ -48,6 +48,7 @@ struct ReviewView: View {
             .padding(.bottom, Space.xxl)
         }
         .background(SayColor.background)
+        .statusBarCover()
         .onDisappear { speaker.stop() }
     }
 

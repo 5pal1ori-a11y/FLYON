@@ -30,6 +30,7 @@ struct ProfileView: View {
             .padding(.bottom, Space.xxl)
         }
         .background(SayColor.background)
+        .statusBarCover()
         .alert("닉네임 바꾸기", isPresented: $editingName) {
             TextField("닉네임", text: $nameDraft)
             Button("저장") {

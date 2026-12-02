@@ -539,6 +539,7 @@ struct ConversationView: View {
             send("I want one coffee ice please")
             return
         }
+        phase = .idle
         speakLatest(slow: false)
     }
 

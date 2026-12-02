@@ -44,6 +44,7 @@ struct HomeView: View {
             .padding(.bottom, Space.xxl)
         }
         .background(SayColor.background)
+        .statusBarCover()
         .onDisappear { speaker.stop() }
     }
 
@@ -165,7 +166,7 @@ struct HomeView: View {
                 Divider().overlay(SayColor.line)
             }
             if let word = todayWord {
-                todayRow(icon: "textformat.abc", label: "오늘의 단어", title: word.en, detail: word.ko, actionIcon: "speaker.wave.2.fill") {
+                todayRow(icon: "character.book.closed.fill", label: "오늘의 단어", title: word.en, detail: word.ko, actionIcon: "speaker.wave.2.fill") {
                     speaker.speak(word.en)
                 }
                 Divider().overlay(SayColor.line)

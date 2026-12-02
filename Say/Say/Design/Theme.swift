@@ -324,4 +324,11 @@ extension View {
     func pagePadding() -> some View {
         padding(.horizontal, Space.page)
     }
+
+    /// 스크롤한 내용이 상태 표시줄 아래로 비치지 않게 위쪽을 배경색으로 덮는다.
+    func statusBarCover() -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(SayColor.background)
+        }
+    }
 }

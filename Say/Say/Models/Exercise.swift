@@ -198,13 +198,17 @@ enum ExerciseBuilder {
         let tokens = TextTools.tokens(phrase.en)
         let known = Set(words.map { $0.en.lowercased() })
         // 레슨 단어가 문장에 있으면 그 단어를, 없으면 가장 긴 단어를 비운다.
-        let target = tokens.first { known.contains($0.lowercased()) }
-            ?? tokens.max { $0.count < $1.count }
+        let candidates = tokens.count > 1 ? Array(tokens.dropFirst()) : tokens
+        let target = candidates.first { known.contains($0.lowercased()) }
+            ?? candidates.max { $0.count < $1.count }
             ?? phrase.en
-        var prompt = phrase.en
-        if let range = prompt.range(of: target) {
-            prompt.replaceSubrange(range, with: "_____")
+        // 단어 단위로 찾아 비운다. (다른 단어 안의 같은 글자를 건드리지 않게)
+        var pieces = phrase.en.components(separatedBy: " ")
+        let punctuation = CharacterSet(charactersIn: ".,!?\"")
+        if let i = pieces.firstIndex(where: { $0.trimmingCharacters(in: punctuation) == target }) {
+            pieces[i] = pieces[i].replacingOccurrences(of: target, with: "_____")
         }
+        let prompt = pieces.joined(separator: " ")
         var options = [target]
         for candidate in pool.shuffled() where options.count < 4 {
             let word = candidate.en

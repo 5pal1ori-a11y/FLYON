@@ -22,6 +22,7 @@ struct LearnView: View {
                 .padding(.bottom, Space.xxl)
             }
             .background(SayColor.background)
+        .statusBarCover()
             .onAppear {
                 if let next = store.nextLesson {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
