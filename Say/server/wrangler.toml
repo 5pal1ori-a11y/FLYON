@@ -1,0 +1,15 @@
+name = "say-ai"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[ai]
+binding = "AI"
+
+# IP당 1분에 20회. (Workers Rate Limiting)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "7001"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60

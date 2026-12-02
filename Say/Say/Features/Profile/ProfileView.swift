@@ -1,0 +1,398 @@
+import SwiftUI
+
+// 프로필: 학습 통계, 주간 기록, 리그, 배지, 목표와 알림 설정.
+// 계정이 없으므로 계정 설정 대신 "기기에만 저장" 안내와 데이터 초기화를 둔다.
+
+struct ProfileView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var editingName = false
+    @State private var nameDraft = ""
+    @State private var showReset = false
+    @State private var showLegal = false
+    @State private var reminderDenied = false
+
+    private let dayLabels = ["월", "화", "수", "목", "금", "토", "일"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                profileHeader
+                statsGrid
+                weekSection
+                leagueSection
+                badgeSection
+                goalSection
+                reminderSection
+                infoSection
+            }
+            .pagePadding()
+            .padding(.top, Space.s)
+            .padding(.bottom, Space.xxl)
+        }
+        .background(SayColor.background)
+        .alert("닉네임 바꾸기", isPresented: $editingName) {
+            TextField("닉네임", text: $nameDraft)
+            Button("저장") {
+                let trimmed = nameDraft.trimmingCharacters(in: .whitespaces)
+                if !trimmed.isEmpty {
+                    store.data.nickname = String(trimmed.prefix(12))
+                    store.save()
+                }
+            }
+            Button("취소", role: .cancel) {}
+        }
+        .confirmationDialog("모든 학습 기록을 지울까요?", isPresented: $showReset, titleVisibility: .visible) {
+            Button("모두 지우기", role: .destructive) {
+                Reminder.cancel()
+                store.resetAll()
+            }
+            Button("취소", role: .cancel) {}
+        } message: {
+            Text("XP, 연속 학습, 저장한 단어가 모두 사라지고 되돌릴 수 없어요.")
+        }
+        .sheet(isPresented: $showLegal) {
+            LegalView()
+        }
+    }
+
+    // MARK: - 프로필
+
+    private var profileHeader: some View {
+        HStack(spacing: Space.l) {
+            Text(String(store.data.nickname.prefix(1)).uppercased())
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: 68, height: 68)
+                .background(SayColor.brandGradient)
+                .clipShape(Circle())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(store.data.nickname)
+                    .font(SayFont.title)
+                    .foregroundStyle(SayColor.text)
+                Text("Level \(store.currentLevel) · \(Course.shared.level(store.currentLevel)?.name ?? "")")
+                    .font(SayFont.caption)
+                    .foregroundStyle(SayColor.sub)
+            }
+            Spacer()
+            CircleIconButton(icon: "pencil", size: 40) {
+                nameDraft = store.data.nickname
+                editingName = true
+            }
+            .accessibilityLabel("닉네임 바꾸기")
+        }
+    }
+
+    private var statsGrid: some View {
+        let columns = [GridItem(.flexible(), spacing: Space.m), GridItem(.flexible(), spacing: Space.m), GridItem(.flexible(), spacing: Space.m)]
+        return LazyVGrid(columns: columns, spacing: Space.m) {
+            stat("bolt.fill", "\(store.data.totalXP)", "누적 XP", SayColor.primary)
+            stat("flame.fill", "\(store.streak)일", "연속 학습", SayColor.warning)
+            stat("clock.fill", "\(store.studyMinutes)분", "학습 시간", SayColor.sub)
+            stat("checkmark.seal.fill", "\(store.completedLessonCount)", "완료 레슨", SayColor.success)
+            stat("bubble.left.and.bubble.right.fill", "\(store.data.talkCount)회", "AI 회화", SayColor.primary)
+            stat("character.book.closed.fill", "\(store.data.learnedWords.count)", "배운 단어", SayColor.sub)
+        }
+    }
+
+    private func stat(_ icon: String, _ value: String, _ label: String, _ tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(tint)
+            Text(value)
+                .font(.system(size: 19, weight: .bold))
+                .foregroundStyle(SayColor.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(label)
+                .font(SayFont.small)
+                .foregroundStyle(SayColor.sub)
+        }
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SayColor.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+    }
+
+    // MARK: - 주간 기록
+
+    private var weekSection: some View {
+        let dates = store.weekDates
+        let values = dates.map { store.xp(on: $0) }
+        let top = max(store.goalXP, values.max() ?? 0, 1)
+        return VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "이번 주 학습", trailing: "\(store.weeklyXP) XP")
+            HStack(alignment: .bottom, spacing: Space.s) {
+                ForEach(Array(dates.enumerated()), id: \.offset) { index, date in
+                    let value = values[index]
+                    let isToday = store.key(date) == store.todayKey
+                    VStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(value > 0 ? SayColor.primary : SayColor.light)
+                            .frame(height: max(6, 80 * CGFloat(value) / CGFloat(top)))
+                        Text(index < dayLabels.count ? dayLabels[index] : "")
+                            .font(.system(size: 12, weight: isToday ? .bold : .medium))
+                            .foregroundStyle(isToday ? SayColor.primary : SayColor.sub)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("\(index < dayLabels.count ? dayLabels[index] : "")요일 \(value) XP")
+                }
+            }
+            .frame(height: 108, alignment: .bottom)
+        }
+    }
+
+    // MARK: - 리그
+
+    private var leagueSection: some View {
+        let league = store.league
+        let next = store.nextLeague
+        return VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "주간 리그")
+            HStack(spacing: Space.l) {
+                Image(systemName: league.icon)
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(SayColor.primary)
+                    .frame(width: 56, height: 56)
+                    .background(SayColor.light)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(league.name)
+                        .font(SayFont.heading)
+                        .foregroundStyle(SayColor.text)
+                    if let next {
+                        SayProgressBar(value: Double(store.weeklyXP - league.minXP) / Double(max(1, next.minXP - league.minXP)), height: 8)
+                        Text("\(next.name)까지 \(next.minXP - store.weeklyXP) XP")
+                            .font(SayFont.caption)
+                            .foregroundStyle(SayColor.sub)
+                    } else {
+                        Text("가장 높은 등급이에요")
+                            .font(SayFont.caption)
+                            .foregroundStyle(SayColor.sub)
+                    }
+                }
+            }
+            Text("이번 주에 모은 XP로 등급이 정해지고 매주 월요일에 다시 시작해요. 다른 사용자와의 순위 비교는 아직 지원하지 않아요.")
+                .font(SayFont.small)
+                .foregroundStyle(SayColor.sub)
+                .lineSpacing(3)
+        }
+    }
+
+    // MARK: - 배지
+
+    private var badgeSection: some View {
+        let items = store.achievements
+        return VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "배지", trailing: "\(items.filter { $0.earned != nil }.count)/\(items.count)")
+            ForEach(items) { item in
+                let earned = item.earned != nil
+                HStack(spacing: Space.m) {
+                    Image(systemName: item.icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(earned ? Color.white : SayColor.locked)
+                        .frame(width: 46, height: 46)
+                        .background(earned ? SayColor.primary : SayColor.surface)
+                        .clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .font(SayFont.bodyBold)
+                            .foregroundStyle(SayColor.text)
+                        Text(item.detail)
+                            .font(SayFont.caption)
+                            .foregroundStyle(SayColor.sub)
+                        if !earned {
+                            SayProgressBar(value: item.progress, height: 6)
+                        }
+                    }
+                    Spacer(minLength: Space.s)
+                    Text(earned ? "획득" : "\(item.current)/\(item.target)")
+                        .font(SayFont.small)
+                        .foregroundStyle(earned ? SayColor.success : SayColor.sub)
+                }
+            }
+        }
+    }
+
+    // MARK: - 학습 목표
+
+    private var goalSection: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "하루 학습 목표", trailing: "\(store.goalXP) XP")
+            HStack(spacing: Space.s) {
+                ForEach([5, 10, 15, 20], id: \.self) { minutes in
+                    let on = store.data.dailyMinutes == minutes
+                    Button {
+                        store.data.dailyMinutes = minutes
+                        store.save()
+                    } label: {
+                        Text("\(minutes)분")
+                            .font(SayFont.bodyBold)
+                            .foregroundStyle(on ? Color.white : SayColor.text)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(on ? SayColor.primary : SayColor.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+        }
+    }
+
+    // MARK: - 알림
+
+    private var reminderSection: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(title: "학습 알림")
+            Toggle(isOn: Binding(
+                get: { store.data.reminderOn },
+                set: { setReminder($0) }
+            )) {
+                Text("매일 알림 받기")
+                    .font(SayFont.bodyBold)
+                    .foregroundStyle(SayColor.text)
+            }
+            .tint(SayColor.primary)
+            if store.data.reminderOn {
+                DatePicker(
+                    "알림 시간",
+                    selection: Binding(
+                        get: { reminderDate },
+                        set: { setReminderTime($0) }
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+                .font(SayFont.bodyBold)
+                .foregroundStyle(SayColor.text)
+            }
+            if reminderDenied {
+                Text("알림 권한이 꺼져 있어요. 설정 앱에서 SAY! 알림을 허용해 주세요.")
+                    .font(SayFont.caption)
+                    .foregroundStyle(SayColor.danger)
+            }
+        }
+    }
+
+    private var reminderDate: Date {
+        var components = DateComponents()
+        components.hour = store.data.reminderHour
+        components.minute = store.data.reminderMinute
+        return Calendar.current.date(from: components) ?? Date()
+    }
+
+    private func setReminder(_ on: Bool) {
+        if !on {
+            store.data.reminderOn = false
+            store.save()
+            Reminder.cancel()
+            return
+        }
+        Task {
+            let granted = await Reminder.requestPermission()
+            await MainActor.run {
+                reminderDenied = !granted
+                store.data.reminderOn = granted
+                store.save()
+                if granted {
+                    Reminder.schedule(hour: store.data.reminderHour, minute: store.data.reminderMinute)
+                }
+            }
+        }
+    }
+
+    private func setReminderTime(_ date: Date) {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        store.data.reminderHour = parts.hour ?? 19
+        store.data.reminderMinute = parts.minute ?? 0
+        store.save()
+        Reminder.schedule(hour: store.data.reminderHour, minute: store.data.reminderMinute)
+    }
+
+    // MARK: - 정보
+
+    private var infoSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(title: "정보")
+                .padding(.bottom, Space.s)
+            infoRow("lock.shield.fill", "개인정보와 데이터 안내") { showLegal = true }
+            Divider().overlay(SayColor.line)
+            infoRow("trash.fill", "학습 기록 모두 지우기", tint: SayColor.danger) { showReset = true }
+            Text("SAY! \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · 계정 없이 이 기기에만 저장돼요")
+                .font(SayFont.small)
+                .foregroundStyle(SayColor.sub)
+                .padding(.top, Space.l)
+        }
+    }
+
+    private func infoRow(_ icon: String, _ title: String, tint: Color = SayColor.text, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Space.m) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 24)
+                Text(title)
+                    .font(SayFont.bodyBold)
+                    .foregroundStyle(tint)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(SayColor.locked)
+            }
+            .frame(height: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
+/// 개인정보와 데이터 안내 (앱 안 문안. 출시 전 웹에도 공개해야 한다: docs/LEGAL.md)
+struct LegalView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private let sections: [(String, String)] = [
+        ("저장하는 정보", "닉네임, 학습 진행 상황, XP, 저장한 단어, 회화 교정 기록을 이 기기 안에만 저장해요. 회원가입이 없고, 운영자 서버에는 어떤 학습 기록도 저장하지 않아요."),
+        ("AI 회화", "AI 회화에서 말하거나 입력한 문장은 글자로 바뀌어 AI 서버(Cloudflare Workers AI)로 전송되고, 답을 만드는 데만 쓰여요. 운영자는 대화 내용을 저장하지 않아요. 이름, 학교, 연락처, 주소 같은 개인정보는 말하지 말아 주세요."),
+        ("음성 인식", "음성은 Apple의 음성 인식 기능으로 글자로 바뀌어요. 기기가 지원하면 기기 안에서만 처리하고, 지원하지 않으면 Apple 서버에서 처리될 수 있어요. 녹음 파일은 저장하지 않아요."),
+        ("AI 답변의 한계", "AI의 답, 번역, 문장 교정은 틀릴 수 있어요. 학습 참고용으로 활용해 주세요."),
+        ("알림", "학습 알림은 기기 안에서만 예약하는 로컬 알림이에요. 기본은 꺼져 있고, 광고성 알림은 보내지 않아요."),
+        ("기록 삭제", "프로필의 '학습 기록 모두 지우기'를 누르거나 앱을 삭제하면 모든 기록이 지워져요."),
+        ("광고와 추적", "광고와 분석 도구를 쓰지 않고, 사용자를 추적하지 않아요."),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    ForEach(sections, id: \.0) { section in
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            Text(section.0)
+                                .font(SayFont.heading)
+                                .foregroundStyle(SayColor.text)
+                            Text(section.1)
+                                .font(SayFont.body)
+                                .foregroundStyle(SayColor.sub)
+                                .lineSpacing(4)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let email = Bundle.main.object(forInfoDictionaryKey: "SupportEmail") as? String, !email.isEmpty {
+                        Text("문의: \(email)")
+                            .font(SayFont.caption)
+                            .foregroundStyle(SayColor.sub)
+                    }
+                }
+                .pagePadding()
+                .padding(.vertical, Space.xl)
+            }
+            .navigationTitle("개인정보와 데이터 안내")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+        }
+    }
+}
