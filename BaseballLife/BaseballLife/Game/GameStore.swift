@@ -70,6 +70,9 @@ final class GameStore {
     var state: GameState
     var tab: AppTab = .home
     var activeCareer: PlayerRef? = nil
+    /// 화면 캡처용 데모 모드(디버그 빌드 + 실행 인자 -screenshotScreen)에서는 저장하지 않는다
+    @ObservationIgnored private var persist = true
+    @ObservationIgnored var demoScreen: String? = nil
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.saveKey),
@@ -82,9 +85,65 @@ final class GameStore {
             state.prospects = (0..<3).map { _ in Self.makeProspect() }
             save()
         }
+        #if DEBUG
+        if let screen = UserDefaults.standard.string(forKey: "screenshotScreen") { applyDemo(screen) }
+        #endif
     }
 
+    #if DEBUG
+    private func applyDemo(_ screen: String) {
+        persist = false
+        demoScreen = screen
+        func make(_ name: String, _ pos: Position, _ pot: Grade, _ age: Int, _ league: League, _ club: String,
+                  _ base: Int, _ salary: Int, _ left: Int, _ no: Int) -> Player {
+            let offs = [6, -3, 2, -5, 4, 0]
+            var p = Player(name: name, position: pos, potential: pot, club: club,
+                           skills: (0..<6).map { base + offs[$0] }, trainingLeft: left, backNumber: no)
+            p.age = age; p.league = league; p.salary = salary
+            return p
+        }
+        var s = GameState()
+        s.teamName = "드림 아카데미"
+        s.logoSymbol = 1
+        s.stars = 2480
+        var ace = make("한도윤", .starter, .s, 24, .kbo, "서울 썬더스", 74, 68000, 5, 18)
+        ace.careerEarnings = 152000
+        ace.allStar = 1
+        ace.history = [
+            SeasonRecord(age: 19, league: .highSchool, club: "한빛고", grade: .a, statLine: "9승 2패 · ERA 2.31 · 121탈삼진", salary: 0, note: ""),
+            SeasonRecord(age: 21, league: .futures, club: "서울 썬더스", grade: .s, statLine: "14승 4패 · ERA 2.68 · 152탈삼진", salary: 4200, note: "🏅 리그 최우수선수"),
+            SeasonRecord(age: 23, league: .kbo, club: "서울 썬더스", grade: .a, statLine: "13승 7패 · ERA 3.12 · 168탈삼진", salary: 42000, note: "🌟 올스타"),
+        ]
+        s.players = [
+            ace,
+            make("강태양", .outfielder, .a, 28, .major, "LA 선셋츠", 86, 1520000, 12, 7),
+            make("윤새벽", .closer, .b, 21, .futures, "부산 웨이브즈", 50, 3600, 0, 41),
+            make("박하람", .infielder, .c, 17, .highSchool, "미르고", 29, 0, 12, 3),
+        ]
+        s.coaches = [OwnedCoach(id: "s1", level: 2, copies: 2), OwnedCoach(id: "a3"), OwnedCoach(id: "a1", level: 3, copies: 3),
+                     OwnedCoach(id: "b3"), OwnedCoach(id: "c1"), OwnedCoach(id: "d4"), OwnedCoach(id: "e2")]
+        s.equipped = ["s1", "a3", "a1"]
+        s.legends = [
+            Legend(name: "최한결", position: .catcher, careerGrade: .a, peakOverall: 88, bestLeague: .major, seasons: 21,
+                   earnings: 9_800_000, mvp: 1, allStar: 6, retiredAge: 38, summary: "38세에 스스로 은퇴를 선언했다."),
+            Legend(name: "이산", position: .reliever, careerGrade: .c, peakOverall: 66, bestLeague: .kbo, seasons: 12,
+                   earnings: 310_000, mvp: 0, allStar: 0, retiredAge: 31, summary: "퓨처스리그에서 방출 통보를 받고 유니폼을 벗었다."),
+        ]
+        s.prospects = (0..<3).map { _ in Self.makeProspect() }
+        state = s
+        switch screen {
+        case "locker": tab = .locker
+        case "scout": tab = .scout
+        case "coach", "pull": tab = .coach
+        case "hall": tab = .hall
+        case "career", "season": activeCareer = PlayerRef(id: ace.id)
+        default: tab = .home
+        }
+    }
+    #endif
+
     func save() {
+        guard persist else { return }
         if let data = try? JSONEncoder().encode(state) {
             UserDefaults.standard.set(data, forKey: Self.saveKey)
         }

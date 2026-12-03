@@ -29,6 +29,14 @@ struct CoachView: View {
             .padding(.bottom, 120)
         }
         .scrollIndicators(.hidden)
+        .onAppear {
+            #if DEBUG
+            if store.demoScreen == "pull" {
+                store.demoScreen = nil
+                doPull(10)
+            }
+            #endif
+        }
         .fullScreenCover(isPresented: $showResults) {
             PullResultView(results: results)
                 .preferredColorScheme(.dark)

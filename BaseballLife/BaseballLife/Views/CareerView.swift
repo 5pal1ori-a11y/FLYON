@@ -35,6 +35,14 @@ struct CareerView: View {
             }
         }
         .foregroundStyle(.white)
+        .onAppear {
+            #if DEBUG
+            if store.demoScreen == "season" {
+                store.demoScreen = nil
+                startSeason()
+            }
+            #endif
+        }
         .sensoryFeedback(.impact, trigger: last?.id)
         .sheet(item: $sheet, onDismiss: {
             if store.player(playerID) == nil { dismiss() }
