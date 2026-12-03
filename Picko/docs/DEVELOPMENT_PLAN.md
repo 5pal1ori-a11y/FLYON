@@ -16,7 +16,7 @@
 | 6 | 관리자 API + 웹 페이지(13개 메뉴) | COMPLETE |
 | 7 | iOS 앱: 디자인 시스템, 5개 탭, 전 화면 | COMPLETE (실기기 검증은 사용자 몫) |
 | 8 | 테스트, CI, 문서 | COMPLETE |
-| 9 | 실제 공급처 연결, 서버 배포, App Store 제출 | BLOCKED — 아래 '사용자가 제공해야 하는 것' |
+| 9 | 실제 공급처 연결, App Store 제출 | BLOCKED — 아래 '사용자가 제공해야 하는 것' |
 
 ## 기능별 상태
 
@@ -58,12 +58,15 @@
 | 관리자 페이지 | COMPLETE | |
 | 개인정보 처리방침·이용약관 문서 | BLOCKED | 운영자(사업자) 정보가 있어야 작성 가능. 주소를 관리자 설정에 넣으면 앱에 연결됨 |
 
+## 서버 배포 상태
+
+COMPLETE — `https://picko-api.tyopal18.workers.dev` (Cloudflare Worker + Container, DB 는 Supabase 의 `picko` 스키마). 절차는 `Picko/deploy/README.md`. 공급처 키가 없어 상품 검색은 '공급처 연결 대기'로 응답한다. 관리자 계정·Apple 로그인·푸시 키는 아직 넣지 않았다.
+
 ## 사용자가 제공해야 하는 것
 
 | 무엇 | 어디에 | 없으면 |
 |---|---|---|
 | 쿠팡 파트너스 Access/Secret Key (최종 승인 필요) | 서버 `.env` | 실제 상품이 나오지 않음 |
-| 서버 호스팅 + HTTPS 주소 | `project.yml` 의 `PICKO_API_BASE_URL` | 앱이 서버에 연결 못 함 |
 | 강한 `JWT_SECRET`, 관리자 계정 | 서버 `.env` | 운영 모드에서 서버가 시작 거부 |
 | Apple: Sign in with Apple 키, APNs 키(.p8) | 서버 `.env` | Apple 로그인 폐기·푸시 불가 |
 | App Store Connect 앱 등록, 인앱결제 상품 | App Store Connect | 제출·결제 불가 |

@@ -1,0 +1,20 @@
+{
+  // Picko API: Cloudflare Worker + Container(FastAPI). 배포 방법은 README.md 참고.
+  "name": "picko-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "account_id": "0d534114b2ec23051f976533656d46f1",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "PickoServer",
+      // backend/Dockerfile 로 만든 이미지. 새로 올릴 때 태그를 바꾼다.
+      "image": "registry.cloudflare.com/0d534114b2ec23051f976533656d46f1/picko-api:6bf64c0",
+      "instance_type": "basic",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "PICKO", "class_name": "PickoServer" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PickoServer"] }]
+}

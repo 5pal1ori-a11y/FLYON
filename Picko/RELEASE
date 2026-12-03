@@ -2,3 +2,4 @@
 # 이 파일을 고쳐 main에 푸시하면 TestFlight 배포가 실행됩니다. (버전 번호는 project.yml의 MARKETING_VERSION)
 # 1: 첫 배포
 # 2: 자체 분석 엔진 반영, 개인정보 안내 문구 수정
+# 3: 운영 서버 연결

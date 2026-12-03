@@ -101,8 +101,8 @@ jobs:
 
       - name: Archive
         env:
-          # 배포한 백엔드의 HTTPS 주소(저장소 Variables). 비어 있으면 앱은 "서버 주소가 설정되지 않았어요"를 보여 준다.
-          PICKO_API_BASE_URL: ${{ vars.PICKO_API_BASE_URL }}
+          # 백엔드의 HTTPS 주소. 저장소 Variables 에 PICKO_API_BASE_URL 을 넣으면 그 값이 우선한다.
+          PICKO_API_BASE_URL: ${{ vars.PICKO_API_BASE_URL || 'https://picko-api.tyopal18.workers.dev' }}
         run: |
           set -euo pipefail
           xcodebuild archive \
