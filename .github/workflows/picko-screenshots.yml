@@ -1,0 +1,128 @@
+name: PICKO screenshots
+
+# 시뮬레이터에서 Picko(디버그 빌드)를 띄워 주요 화면을 캡처한다.
+# 같은 러너에서 백엔드를 개발 모드(샘플 공급처)로 띄워 앱 ↔ 서버 전체 흐름을 실제로 거친다. 비밀값 불필요.
+# 결과는 picko-screenshots 브랜치와 artifacts
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["picko-*"]
+    paths:
+      - "Picko/**"
+      - ".github/workflows/picko-screenshots.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    if: github.ref_name != 'picko-screenshots'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Start backend (development mode, sample provider)
+        env:
+          DATABASE_URL: postgresql+asyncpg://picko:picko@localhost:5432/picko
+          ENVIRONMENT: development
+          ENABLE_MOCK_PROVIDER: "true"
+          JWT_SECRET: ci-only-not-a-real-secret
+        run: |
+          set -euo pipefail
+          brew install postgresql@16
+          export PATH="$(brew --prefix postgresql@16)/bin:$PATH"
+          initdb -D "$RUNNER_TEMP/pg" -U picko --auth=trust >/dev/null
+          pg_ctl -D "$RUNNER_TEMP/pg" -l "$RUNNER_TEMP/pg.log" -o "-p 5432" start
+          createdb -h localhost -U picko picko
+          cd Picko/backend
+          pip install -q .
+          alembic upgrade head
+          nohup uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/health && break || sleep 1; done
+          curl -sf "http://127.0.0.1:8000/api/v1/config"
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd Picko && xcodegen generate
+
+      - name: Build for simulator (Debug, no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Picko/Picko.xcodeproj \
+            -scheme Picko \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -5
+
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E "error:" build.log | sort -u | head -40 | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Boot simulator and capture
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+          c = c or [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'Picko.app' | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+
+          shoot() {  # $1 파일 이름, $2 화면 이름, $3 추가 인자(선택)
+            xcrun simctl terminate "$UDID" "$BID" || true
+            xcrun simctl launch "$UDID" "$BID" -screenshotScreen "$2" ${3:-}
+            sleep 9
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
+
+          shoot 01-home home
+          shoot 02-chat chat
+          shoot 03-search search
+          shoot 04-product product
+          shoot 05-compare compare
+          shoot 06-explore explore
+          shoot 07-wishlist wishlist
+          shoot 08-my my
+          shoot 09-login login
+          xcrun simctl ui "$UDID" appearance dark
+          shoot 10-home-dark home
+          shoot 11-chat-dark chat
+          shoot 12-product-dark product
+          ls -la shots
+          tail -30 "$RUNNER_TEMP/api.log" || true
+
+      - name: Push screenshots to picko-screenshots branch
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "out/$(basename "${f%.png}").jpg" >/dev/null; done
+          cd out
+          git init -q -b picko-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "PICKO screenshots (run ${{ github.run_id }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" picko-screenshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: picko-screenshots
+          path: shots/*.png
+          retention-days: 7

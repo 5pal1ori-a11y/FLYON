@@ -81,7 +81,7 @@ async def build_comparison(db, comparison: Comparison) -> ComparisonOut:
     priced = [(o.lowest_price, i) for i, o in enumerate(outs) if o.lowest_price is not None]
     cheapest = min(priced)[1] if priced else None
     per_product = []
-    for i, (out, best) in enumerate(zip(outs, bests)):
+    for i, (out, best) in enumerate(zip(outs, bests, strict=True)):
         pros, cons = [], []
         if cheapest == i and len(priced) > 1:
             pros.append("비교 상품 중 가장 저렴해요")

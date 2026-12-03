@@ -156,6 +156,14 @@ async def update_category(category_id: int, body: CategoryBody, admin: AdminUser
         raise not_found("카테고리")
     if body.parent_id == category_id:
         raise ApiError(422, "validation_error", "자기 자신을 상위 카테고리로 지정할 수 없어요.")
+    if await db.scalar(select(Category.id).where(Category.slug == body.slug, Category.id != category_id)):
+        raise ApiError(409, "conflict", "이미 사용 중인 slug 예요.")
+    parent_id = body.parent_id
+    while parent_id is not None:  # 하위 카테고리를 상위로 지정하면 순환이 생긴다
+        if parent_id == category_id:
+            raise ApiError(422, "validation_error", "하위 카테고리를 상위 카테고리로 지정할 수 없어요.")
+        parent = await db.get(Category, parent_id)
+        parent_id = parent.parent_id if parent else None
     for key, value in body.model_dump().items():
         setattr(category, key, value)
     await _log(db, admin, "category.update", body.slug)
@@ -165,6 +173,8 @@ async def update_category(category_id: int, body: CategoryBody, admin: AdminUser
 
 @router.delete("/categories/{category_id}", status_code=204, summary="카테고리 삭제(하위 포함)")
 async def delete_category(category_id: int, admin: AdminUser, db: DB):
+    if await db.get(Category, category_id) is None:
+        raise not_found("카테고리")
     await db.execute(delete(Category).where(Category.id == category_id))
     await _log(db, admin, "category.delete", f"category:{category_id}")
     await db.commit()

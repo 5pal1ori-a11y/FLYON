@@ -6,7 +6,11 @@ from . import security
 from .config import get_settings
 from .models import Category, Plan, User, UserPreference
 
-A = lambda key, label: {"key": key, "label": label}
+
+def A(key: str, label: str) -> dict:
+    return {"key": key, "label": label}
+
+
 COMMON = [A("volume", "용량"), A("weight", "무게")]
 
 # (slug, 이름, SF Symbol, 비교 속성, [(하위 slug, 이름, 검색어)])
