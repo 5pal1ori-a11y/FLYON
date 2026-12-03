@@ -37,3 +37,7 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501", "B008"]
+
+# 이 프로젝트는 패키지로 배포하지 않는다. `pip install .` 은 의존성만 설치하고, 코드는 작업 디렉터리에서 그대로 실행한다.
+[tool.setuptools]
+py-modules = []
