@@ -13,7 +13,7 @@ struct HomeView: View {
                 playersSection
                 coachSummary
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 120)
         }
@@ -37,18 +37,20 @@ struct HomeView: View {
             withAnimation(.spring) { store.claimDaily() }
         } label: {
             HStack(spacing: 12) {
-                Text("🎁").font(.system(size: 30))
+                Image(systemName: "gift.fill").font(.system(size: 20)).foregroundStyle(Theme.gold)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.gold.opacity(0.14), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("오늘의 출석 보너스").font(Theme.body(16, .heavy))
-                    Text("눌러서 스타 \(GameStore.dailyStars)개 받기").font(Theme.body(12)).foregroundStyle(.black.opacity(0.6))
+                    Text("오늘의 출석 보너스").font(Theme.body(15, .heavy))
+                    Text("스타 \(GameStore.dailyStars)개 받기").font(Theme.body(12)).foregroundStyle(Theme.sub)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold))
+                Text("받기").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(Theme.gold, in: Capsule())
             }
-            .foregroundStyle(.black.opacity(0.85))
-            .padding(16)
-            .background(LinearGradient(colors: [Theme.gold, Color(red: 1.0, green: 0.62, blue: 0.30)], startPoint: .leading, endPoint: .trailing),
-                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(14)
+            .panel(18, stroke: Theme.gold.opacity(0.35))
         }
         .buttonStyle(.plain)
     }
@@ -58,7 +60,7 @@ struct HomeView: View {
         let players = Array(store.state.players.prefix(4))
         return ZStack {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.08, green: 0.38, blue: 0.24), Color(red: 0.05, green: 0.24, blue: 0.17)],
+                .fill(LinearGradient(colors: [Color(red: 0.09, green: 0.27, blue: 0.21), Color(red: 0.05, green: 0.14, blue: 0.13)],
                                      startPoint: .top, endPoint: .bottom))
             GeometryReader { geo in
                 let w = geo.size.width
@@ -99,7 +101,7 @@ struct HomeView: View {
             }
             .padding(12)
         }
-        .frame(height: 230)
+        .frame(height: 220)
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
     }
 
@@ -117,20 +119,20 @@ struct HomeView: View {
         let best = store.state.players.map { $0.league }.max { $0.weight < $1.weight }
         return HStack(spacing: 10) {
             statTile("총 연봉", Money.text(store.totalSalary), "wonsign.circle.fill", Theme.gold)
-            statTile("최고 무대", best?.short ?? "-", "flag.checkered", Color(red: 0.4, green: 0.8, blue: 1.0))
-            statTile("명예의 전당", "\(store.state.legends.count)명", "trophy.fill", Color(red: 1.0, green: 0.55, blue: 0.8))
+            statTile("최고 무대", best?.short ?? "-", "flag.checkered", Theme.gold)
+            statTile("명예의 전당", "\(store.state.legends.count)명", "trophy.fill", Theme.gold)
         }
     }
 
     private func statTile(_ title: String, _ value: String, _ icon: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: icon).foregroundStyle(color).font(.system(size: 18))
+            Image(systemName: icon).foregroundStyle(color.opacity(0.9)).font(.system(size: 15))
             Text(value).font(Theme.body(15, .heavy)).lineLimit(1).minimumScaleFactor(0.6)
             Text(title).font(Theme.body(11)).foregroundStyle(Theme.sub)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .panel(14)
     }
 
     private var playersSection: some View {
@@ -172,15 +174,14 @@ struct HomeView: View {
             LeagueTag(league: p.league)
             HStack(spacing: 4) {
                 Image(systemName: p.trainingLeft > 0 ? "dumbbell.fill" : "play.circle.fill")
-                Text(p.trainingLeft > 0 ? "훈련 \(p.trainingLeft)회 남음" : "시즌 시작 대기")
+                Text(p.isFreeAgent ? "FA 협상 중" : (p.trainingLeft > 0 ? "훈련 \(p.trainingLeft)회 남음" : "시즌 시작 대기"))
             }
             .font(Theme.body(11, .bold))
-            .foregroundStyle(p.trainingLeft > 0 ? Theme.gold : Color(red: 0.4, green: 0.9, blue: 0.6))
+            .foregroundStyle(p.isFreeAgent ? Theme.bad : (p.trainingLeft > 0 ? Theme.gold : Theme.good))
         }
         .padding(14)
         .frame(width: 168, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(p.league.color.opacity(0.35), lineWidth: 1))
+        .panel(18)
     }
 
     private var coachSummary: some View {
@@ -200,7 +201,9 @@ struct HomeView: View {
                         if let c = GameData.coach(id) {
                             let level = store.state.coaches.first(where: { $0.id == id })?.level ?? 1
                             HStack(spacing: 10) {
-                                Text(c.emoji).font(.system(size: 22))
+                                Image(systemName: c.symbol).font(.system(size: 14)).foregroundStyle(c.grade.color)
+                                    .frame(width: 32, height: 32)
+                                    .background(c.grade.color.opacity(0.14), in: Circle())
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text("\(c.name) · \(c.skillName)").font(Theme.body(13, .bold))
                                     Text(c.describe(level: level)).font(Theme.body(11)).foregroundStyle(Theme.sub)

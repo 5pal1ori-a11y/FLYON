@@ -20,12 +20,12 @@ enum Grade: Int, Codable, CaseIterable, Comparable {
 
     var color: Color {
         switch self {
-        case .s: return Color(red: 1.00, green: 0.80, blue: 0.25)
-        case .a: return Color(red: 1.00, green: 0.36, blue: 0.40)
-        case .b: return Color(red: 0.72, green: 0.48, blue: 1.00)
-        case .c: return Color(red: 0.30, green: 0.66, blue: 1.00)
-        case .d: return Color(red: 0.30, green: 0.82, blue: 0.56)
-        case .e: return Color(red: 0.62, green: 0.66, blue: 0.74)
+        case .s: return Color(red: 0.93, green: 0.78, blue: 0.42)
+        case .a: return Color(red: 0.94, green: 0.47, blue: 0.47)
+        case .b: return Color(red: 0.66, green: 0.57, blue: 0.95)
+        case .c: return Color(red: 0.44, green: 0.67, blue: 0.95)
+        case .d: return Color(red: 0.40, green: 0.78, blue: 0.67)
+        case .e: return Color(red: 0.60, green: 0.64, blue: 0.70)
         }
     }
 
@@ -98,13 +98,13 @@ enum League: Int, Codable, CaseIterable {
 
     var color: Color {
         switch self {
-        case .highSchool: return Color(red: 0.45, green: 0.78, blue: 0.55)
-        case .futures: return Color(red: 0.40, green: 0.70, blue: 0.95)
-        case .kbo: return Color(red: 0.98, green: 0.45, blue: 0.35)
+        case .highSchool: return Color(red: 0.47, green: 0.74, blue: 0.60)
+        case .futures: return Color(red: 0.47, green: 0.68, blue: 0.90)
+        case .kbo: return Color(red: 0.92, green: 0.52, blue: 0.44)
         case .singleA: return Color(red: 0.62, green: 0.66, blue: 0.80)
         case .doubleA: return Color(red: 0.70, green: 0.56, blue: 0.95)
-        case .tripleA: return Color(red: 0.95, green: 0.55, blue: 0.80)
-        case .major: return Color(red: 1.00, green: 0.80, blue: 0.25)
+        case .tripleA: return Color(red: 0.86, green: 0.58, blue: 0.78)
+        case .major: return Color(red: 0.91, green: 0.77, blue: 0.45)
         }
     }
 
@@ -189,12 +189,12 @@ enum Skill: Int, Codable, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .accuracy: return Color(red: 0.30, green: 0.75, blue: 1.00)
-        case .power: return Color(red: 1.00, green: 0.45, blue: 0.35)
-        case .technique: return Color(red: 0.75, green: 0.52, blue: 1.00)
-        case .physical: return Color(red: 0.35, green: 0.85, blue: 0.55)
-        case .defense: return Color(red: 1.00, green: 0.75, blue: 0.30)
-        case .mental: return Color(red: 1.00, green: 0.55, blue: 0.80)
+        case .accuracy: return Color(red: 0.45, green: 0.70, blue: 0.95)
+        case .power: return Color(red: 0.93, green: 0.53, blue: 0.46)
+        case .technique: return Color(red: 0.68, green: 0.58, blue: 0.94)
+        case .physical: return Color(red: 0.45, green: 0.80, blue: 0.63)
+        case .defense: return Color(red: 0.91, green: 0.74, blue: 0.45)
+        case .mental: return Color(red: 0.88, green: 0.60, blue: 0.78)
         }
     }
 }
@@ -229,8 +229,14 @@ struct Player: Codable, Identifiable {
     var mvp: Int = 0
     var allStar: Int = 0
     var backNumber: Int
+    // 계약 (예전 저장 데이터에는 없으므로 옵셔널)
+    var contractYears: Int? = nil        // 남은 계약 기간(년)
+    var guaranteed: Int? = nil           // 보장 연봉(만원). nil이면 매년 재협상
+    var pendingOffers: [ContractOffer]? = nil
+    var mustSign: Bool? = nil            // true면 FA·방출 상태라 계약해야 다음 시즌을 뛸 수 있다
 
     var role: Role { position.role }
+    var isFreeAgent: Bool { mustSign == true }
 
     var overall: Int {
         // 포지션마다 조금씩 다른 가중치
@@ -275,6 +281,19 @@ extension Grade {
     }
 }
 
+/// 구단이 내민 계약 제안
+struct ContractOffer: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var club: String
+    var league: League
+    var years: Int
+    var salary: Int      // 연봉(만원)
+    var bonus: Int       // 계약금(만원)
+    var note: String
+
+    var total: Int { salary * years + bonus }
+}
+
 /// 은퇴한 선수 기록(명예의 전당)
 struct Legend: Codable, Identifiable {
     var id = UUID()
@@ -315,6 +334,22 @@ struct Coach: Identifiable {
     let emoji: String
     let skillName: String
     let effect: CoachEffect
+
+    /// 카드에 그리는 아이콘
+    var symbol: String {
+        switch effect {
+        case .successAll: return "eye.fill"
+        case .successSkill(let s, _), .gainSkill(let s, _): return s.icon
+        case .gainAll: return "graduationcap.fill"
+        case .failGuard: return "cross.case.fill"
+        case .greatChance: return "flame.fill"
+        case .extraTraining: return "dumbbell.fill"
+        case .salaryBonus: return "briefcase.fill"
+        case .starBonus: return "star.fill"
+        case .agingSlow: return "leaf.fill"
+        case .seasonBoost: return "sportscourt.fill"
+        }
+    }
 
     /// 레벨(중복 획득)에 따라 효과가 커진다
     func value(level: Int) -> Int {

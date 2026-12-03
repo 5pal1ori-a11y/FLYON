@@ -12,7 +12,7 @@ struct HallView: View {
                 if store.state.legends.isEmpty {
                     Card {
                         VStack(spacing: 10) {
-                            Text("🏛️").font(.system(size: 44))
+                            Image(systemName: "building.columns").font(.system(size: 34, weight: .light)).foregroundStyle(Theme.sub)
                             Text("아직 은퇴한 선수가 없어요").font(Theme.body(16, .bold))
                             Text("선수가 은퇴하면 커리어 등급과 함께 이곳에 기록됩니다.")
                                 .font(Theme.body(13)).foregroundStyle(Theme.sub).multilineTextAlignment(.center)
@@ -30,13 +30,13 @@ struct HallView: View {
 
                 Button("게임 처음부터 다시 시작", role: .destructive) { confirmReset = true }
                     .font(Theme.body(13, .bold))
-                    .foregroundStyle(Color(red: 1, green: 0.5, blue: 0.5))
+                    .foregroundStyle(Theme.bad)
                     .padding(.top, 8)
 
                 Text("이 게임에 나오는 선수·코치·구단은 모두 가상이며 실존 인물·단체와 관계가 없습니다.")
                     .font(Theme.body(11)).foregroundStyle(Theme.sub).multilineTextAlignment(.center)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 120)
         }

@@ -13,7 +13,7 @@ struct ScoutView: View {
 
                 Card {
                     HStack(spacing: 12) {
-                        Text("🔭").font(.system(size: 30))
+                        Image(systemName: "binoculars.fill").font(.system(size: 22)).foregroundStyle(Theme.gold).frame(width: 40)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("선수단 \(store.state.players.count)/\(GameData.maxRoster)명").font(Theme.body(15, .heavy))
                             Text("영입한 선수는 고1부터 은퇴까지 직접 키웁니다. 잠재력이 높을수록 더 빨리, 더 높이 성장해요.")
@@ -33,12 +33,16 @@ struct ScoutView: View {
                         message = "스타가 부족해요. (필요: \(GameData.scoutRefreshCost))"
                     }
                 } label: {
-                    Label("다른 유망주 찾기  ⭐️\(GameData.scoutRefreshCost)", systemImage: "arrow.triangle.2.circlepath")
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                        Text("다른 유망주 찾기")
+                        StarCost(amount: GameData.scoutRefreshCost, size: 13).foregroundStyle(Theme.gold)
+                    }
                 }
-                .buttonStyle(PrimaryButtonStyle(color: Color(red: 0.45, green: 0.8, blue: 1.0)))
+                .buttonStyle(SecondaryButtonStyle())
 
                 if let message {
-                    Text(message).font(Theme.body(13, .bold)).foregroundStyle(Color(red: 1, green: 0.5, blue: 0.5))
+                    Text(message).font(Theme.body(13, .bold)).foregroundStyle(Theme.bad)
                 }
 
                 DisclosureGroup(isExpanded: $showRates) {
@@ -54,13 +58,13 @@ struct ScoutView: View {
                     }
                     .padding(.top, 8)
                 } label: {
-                    Text("유망주 잠재력 확률 보기").font(Theme.body(13, .bold))
+                    Text("유망주 잠재력 확률").font(Theme.body(13, .bold)).foregroundStyle(.white)
                 }
                 .tint(Theme.sub)
                 .padding(14)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .panel(14)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 120)
         }
@@ -83,9 +87,9 @@ struct ScoutView: View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(LinearGradient(colors: [p.potential.color.opacity(0.5), p.potential.color.opacity(0.15)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-                    Image(systemName: p.position.icon).font(.system(size: 24, weight: .semibold))
+                        .fill(Color.white.opacity(0.06))
+                    Image(systemName: p.position.icon).font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.9))
                 }
                 .frame(width: 54, height: 54)
 
@@ -112,7 +116,7 @@ struct ScoutView: View {
                 } label: {
                     Text("영입하기")
                         .font(Theme.body(14, .heavy))
-                        .foregroundStyle(.black.opacity(0.85))
+                        .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 18).padding(.vertical, 9)
                         .background(Theme.gold, in: Capsule())
                 }
@@ -120,7 +124,6 @@ struct ScoutView: View {
             }
         }
         .padding(16)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(p.potential.color.opacity(0.4), lineWidth: 1))
+        .panel(18)
     }
 }

@@ -40,7 +40,7 @@ struct LockerRoomView: View {
                     }
                 }
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 120)
         }
@@ -74,7 +74,7 @@ struct LockerRoomView: View {
             .padding(12)
         }
         .background(
-            LinearGradient(colors: [GameData.logoColors[min(store.state.logoColor, GameData.logoColors.count - 1)].opacity(0.35), Theme.card],
+            LinearGradient(colors: [GameData.logoColors[min(store.state.logoColor, GameData.logoColors.count - 1)].opacity(0.22), Theme.card],
                            startPoint: .top, endPoint: .bottom),
             in: RoundedRectangle(cornerRadius: 24, style: .continuous)
         )
@@ -96,7 +96,7 @@ struct LockerRoomView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .panel(14)
     }
 
     private func row(_ p: Player) -> some View {
@@ -104,8 +104,8 @@ struct LockerRoomView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     ZStack {
-                        Circle().fill(p.league.color.opacity(0.2))
-                        Text("\(p.backNumber)").font(Theme.body(17, .heavy)).foregroundStyle(p.league.color)
+                        Circle().fill(Color.white.opacity(0.06))
+                        Text("\(p.backNumber)").font(.system(size: 16, weight: .semibold)).monospacedDigit()
                     }
                     .frame(width: 46, height: 46)
 

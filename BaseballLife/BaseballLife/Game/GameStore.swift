@@ -42,7 +42,7 @@ struct SeasonResult: Identifiable {
     var stars: Int = 0
     var event: String? = nil
     var agingNote: String? = nil
-    var offer: League? = nil          // 미국 진출 제안
+    var negotiation: Bool = false     // 계약 제안이 도착함(선수 화면에서 협상)
     var retired: Legend? = nil
 }
 
@@ -129,9 +129,20 @@ final class GameStore {
             SeasonRecord(age: 21, league: .futures, club: "서울 썬더스", grade: .s, statLine: "14승 4패 · ERA 2.68 · 152탈삼진", salary: 4200, note: "🏅 리그 최우수선수"),
             SeasonRecord(age: 23, league: .kbo, club: "서울 썬더스", grade: .a, statLine: "13승 7패 · ERA 3.12 · 168탈삼진", salary: 42000, note: "🌟 올스타"),
         ]
+        var star = make("강준혁", .outfielder, .a, 31, .major, "무소속 (FA)", 86, 0, 12, 7)
+        star.careerEarnings = 4_300_000
+        star.mvp = 1; star.allStar = 4
+        star.contractYears = 0
+        star.mustSign = true
+        star.pendingOffers = [
+            ContractOffer(club: "LA 선셋츠", league: .major, years: 4, salary: 1_680_000, bonus: 530_000, note: "원소속팀 재계약"),
+            ContractOffer(club: "보스턴 하버스", league: .major, years: 3, salary: 1_540_000, bonus: 360_000, note: "메이저리그 FA 계약"),
+            ContractOffer(club: "서울 썬더스", league: .kbo, years: 4, salary: 310_000, bonus: 99_000, note: "KBO 복귀 제안"),
+        ]
+        ace.contractYears = 2
         s.players = [
             ace,
-            make("강준혁", .outfielder, .a, 28, .major, "LA 선셋츠", 86, 1520000, 12, 7),
+            star,
             make("윤시우", .closer, .b, 21, .futures, "부산 웨이브즈", 50, 3600, 0, 41),
             make("박지호", .infielder, .c, 17, .highSchool, "미르고", 29, 0, 12, 3),
         ]
@@ -152,6 +163,7 @@ final class GameStore {
         case "coach", "pull": tab = .coach
         case "hall": tab = .hall
         case "career", "season", "quarter": activeCareer = PlayerRef(id: ace.id)
+        case "fa", "sign": activeCareer = PlayerRef(id: star.id)
         default: tab = .home
         }
     }
@@ -522,10 +534,122 @@ final class GameStore {
         }
     }
 
+    // MARK: 계약 시장
+
+    private func clubs(_ pool: [String], _ n: Int, excluding: String) -> [String] {
+        Array(pool.filter { $0 != excluding }.shuffled().prefix(n))
+    }
+
+    /// 구단이 보는 선수 가치(나이와 최근 성적 반영)
+    private func marketValue(_ p: Player, _ grade: Grade) -> Int {
+        p.overall - max(0, p.age - 35) * 2 + (grade.rawValue - 2)
+    }
+
+    private func topOffer(_ p: Player, league: League, club: String, grade: Grade, premium: Double, note: String) -> ContractOffer {
+        let maxYears = p.age >= 37 ? 1 : (p.age >= 34 ? 2 : (p.age >= 31 ? 4 : 6))
+        let years = Int.random(in: 1...maxYears)
+        let base = Double(salaryFor(league: league, overall: p.overall, grade: grade))
+        let salary = max(100, Int(base * premium * Double.random(in: 0.9...1.2) / 100.0) * 100)
+        let bonus = Int(Double(salary) * Double(years) * 0.08 / 100.0) * 100
+        return ContractOffer(club: club, league: league, years: years, salary: salary, bonus: bonus, note: note)
+    }
+
+    /// FA·방출 선수에게 오는 제안. 비어 있으면 불러 주는 팀이 없는 것이다.
+    private func marketOffers(for p: Player, grade: Grade, released: Bool) -> [ContractOffer] {
+        let value = marketValue(p, grade)
+        let wasUS = p.league.isUS
+        var offers: [ContractOffer] = []
+
+        if value >= League.major.requirement - 2 {
+            var list = clubs(GameData.usClubs, Int.random(in: 1...2), excluding: p.club)
+            if !released, p.league == .major, !list.isEmpty { list[0] = p.club }
+            for c in list {
+                offers.append(topOffer(p, league: .major, club: c, grade: grade, premium: 1.0,
+                                       note: c == p.club ? "원소속팀 재계약" : "메이저리그 FA 계약"))
+            }
+        } else if value >= League.tripleA.requirement - 4, p.age <= 33 {
+            let c = clubs(GameData.usClubs, 1, excluding: p.club).first ?? "뉴욕 스카이라이너스"
+            offers.append(ContractOffer(club: c, league: .tripleA, years: 1,
+                                        salary: salaryFor(league: .tripleA, overall: p.overall, grade: grade),
+                                        bonus: 0, note: "마이너 계약 · 스프링캠프 초청"))
+        }
+
+        if value >= League.kbo.requirement - 4 {
+            var list = clubs(GameData.koreanClubs, Int.random(in: 1...2), excluding: p.club)
+            if !released, p.league == .kbo, !list.isEmpty { list[0] = p.club }
+            for c in list {
+                offers.append(topOffer(p, league: .kbo, club: c, grade: grade, premium: wasUS ? 1.3 : 1.0,
+                                       note: c == p.club ? "원소속팀 재계약" : (wasUS ? "KBO 복귀 제안" : "KBO FA 계약")))
+            }
+        } else if value >= League.futures.requirement - 2, p.age <= 35 {
+            let c = clubs(GameData.koreanClubs, 1, excluding: p.club).first ?? "서울 썬더스"
+            offers.append(ContractOffer(club: c, league: .futures, years: 1,
+                                        salary: salaryFor(league: .futures, overall: p.overall, grade: grade),
+                                        bonus: 0, note: "육성선수 계약"))
+        }
+        return offers.sorted { $0.total > $1.total }
+    }
+
+    /// KBO에서 좋은 성적을 낸 선수에게 오는 해외 진출 제안
+    private func overseasOffers(for p: Player, grade: Grade) -> [ContractOffer] {
+        let ovr = p.overall
+        let c = GameData.usClubs.randomElement() ?? "뉴욕 스카이라이너스"
+        if grade == .s, ovr >= 80 {
+            return [topOffer(p, league: .major, club: c, grade: grade, premium: 0.9, note: "포스팅 · 메이저리그 계약")]
+        }
+        let league: League
+        if grade == .s { league = ovr >= 76 ? .tripleA : .doubleA }
+        else { league = ovr >= 70 ? .doubleA : .singleA }
+        return [ContractOffer(club: c, league: league, years: 2,
+                              salary: salaryFor(league: league, overall: ovr, grade: .b),
+                              bonus: 5000, note: "해외 진출 · 마이너 계약")]
+    }
+
+    /// 미국에서 뛰는 선수에게 오는 KBO 복귀 제안
+    private func kboReturnOffer(for p: Player, grade: Grade) -> ContractOffer? {
+        guard p.league.isUS, marketValue(p, grade) >= League.kbo.requirement - 2 else { return nil }
+        let interested = p.league == .major ? (grade <= .c || p.age >= 32) : (p.age >= 25)
+        guard interested, Int.random(in: 0..<100) < 65 else { return nil }
+        let c = GameData.koreanClubs.randomElement() ?? "서울 썬더스"
+        return topOffer(p, league: .kbo, club: c, grade: grade, premium: 1.35, note: "KBO 복귀 제안")
+    }
+
+    /// 제안에 사인한다
+    func sign(_ playerID: UUID, offerID: UUID) {
+        guard let idx = state.players.firstIndex(where: { $0.id == playerID }),
+              let offer = state.players[idx].pendingOffers?.first(where: { $0.id == offerID }) else { return }
+        var p = state.players[idx]
+        p.league = offer.league
+        p.club = offer.club
+        p.contractYears = offer.years
+        p.salary = offer.salary
+        p.guaranteed = offer.league.isTop ? offer.salary : nil
+        p.careerEarnings += offer.bonus
+        p.strikes = 0
+        p.pendingOffers = nil
+        p.mustSign = nil
+        state.players[idx] = p
+        save()
+    }
+
+    /// 선택 제안(해외 진출·KBO 복귀)을 거절한다. FA 상태에서는 거절할 수 없다.
+    func declineOffers(_ playerID: UUID) {
+        guard let idx = state.players.firstIndex(where: { $0.id == playerID }),
+              state.players[idx].mustSign != true else { return }
+        state.players[idx].pendingOffers = nil
+        state.players[idx].mustSign = nil
+        save()
+    }
+
+    // MARK: 시즌 한 해
+
     /// 한 시즌을 치르고 결과를 돌려준다.
     func playSeason(_ playerID: UUID) -> SeasonResult? {
         guard let idx = state.players.firstIndex(where: { $0.id == playerID }) else { return nil }
         var p = state.players[idx]
+        guard p.mustSign != true else { return nil }
+        p.pendingOffers = nil
+        p.mustSign = nil
         let b = bonuses
         let league = p.league
         let ovr = p.overall
@@ -549,16 +673,16 @@ final class GameStore {
 
         // 수상
         if league.isTop {
-            if grade == .s { p.mvp += 1; p.allStar += 1; result.awards.append("🏆 리그 MVP"); result.awards.append("🌟 올스타") }
-            else if grade == .a { p.allStar += 1; result.awards.append("🌟 올스타") }
+            if grade == .s { p.mvp += 1; p.allStar += 1; result.awards.append("리그 MVP"); result.awards.append("올스타") }
+            else if grade == .a { p.allStar += 1; result.awards.append("올스타") }
         } else if grade == .s {
-            result.awards.append(league == .highSchool ? "🏅 전국대회 최우수선수" : "🏅 리그 최우수선수")
+            result.awards.append(league == .highSchool ? "전국대회 최우수선수" : "리그 최우수선수")
         }
 
         // 올해 연봉 정산 + 기록
         p.careerEarnings += p.salary
         p.history.append(SeasonRecord(age: p.age, league: league, club: p.club, grade: grade,
-                                      statLine: line, salary: p.salary, note: result.awards.joined(separator: " ")))
+                                      statLine: line, salary: p.salary, note: result.awards.joined(separator: " · ")))
 
         // 스타 보상
         let stars = (grade.points * 4 + league.weight * 3) * (100 + b.star) / 100
@@ -568,7 +692,8 @@ final class GameStore {
         // 이동
         var newLeague = league
         var released = false
-        var releaseReason = ""
+        var releaseNote = ""
+        var overseasInterest = false
         func promoteReady(_ next: League) -> Bool {
             grade >= .a || (grade == .b && ovr >= next.requirement + 2)
         }
@@ -577,6 +702,8 @@ final class GameStore {
         case .highSchool:
             if p.age >= 19 {
                 p.club = GameData.koreanClubs.randomElement() ?? "서울 썬더스"
+                p.contractYears = 5      // 아래에서 1년이 빠져 4년 계약으로 시작
+                p.guaranteed = nil
                 if ovr >= 58 {
                     newLeague = .kbo; result.signingBonus = 50000
                     result.movement = "신인 드래프트 전체 1순위! \(p.club) 입단, 곧바로 1군 합류"
@@ -606,21 +733,20 @@ final class GameStore {
                 p.strikes += 1
                 if p.strikes >= 2 {
                     released = true
-                    releaseReason = "퓨처스리그에서 방출 통보를 받고 유니폼을 벗었다."
+                    releaseNote = "퓨처스리그에서 방출 통보를 받았습니다"
                 } else {
-                    result.movement = "⚠️ 방출 경고! 다음 시즌에도 부진하면 팀을 떠나야 합니다"
+                    result.movement = "방출 경고! 다음 시즌에도 부진하면 팀을 떠나야 합니다"
                 }
             } else {
                 result.movement = "퓨처스리그에서 한 시즌 더 담금질"
             }
         case .kbo:
             if grade >= .a {
-                if grade == .s { result.offer = ovr >= 76 ? .tripleA : .doubleA }
-                else { result.offer = ovr >= 70 ? .doubleA : .singleA }
-                result.movement = "미국 구단 스카우트가 찾아왔습니다!"
+                overseasInterest = true
+                result.movement = "KBO리그 정상급 활약으로 1군 잔류"
             } else if grade == .e {
                 newLeague = .futures; result.movedUp = false
-                result.movement = "부진으로 2군(퓨처스리그) 강등…"
+                result.movement = "부진으로 2군(퓨처스리그) 강등"
             } else {
                 result.movement = "KBO리그 1군 잔류"
             }
@@ -631,13 +757,10 @@ final class GameStore {
             } else if grade == .e {
                 p.strikes += 1
                 if p.strikes >= 2 {
-                    p.strikes = 0
-                    p.club = GameData.koreanClubs.randomElement() ?? "서울 썬더스"
-                    newLeague = ovr >= League.kbo.requirement - 2 ? .kbo : .futures
-                    result.movedUp = false
-                    result.movement = "미국 도전을 마치고 국내 복귀, \(p.club) 입단"
+                    released = true
+                    releaseNote = "싱글A에서 방출 통보를 받았습니다"
                 } else {
-                    result.movement = "⚠️ 방출 경고! 다음 시즌이 마지막 기회입니다"
+                    result.movement = "방출 경고! 다음 시즌이 마지막 기회입니다"
                 }
             } else {
                 result.movement = "싱글A에서 한 시즌 더"
@@ -648,31 +771,31 @@ final class GameStore {
                 result.movement = "트리플A 승격! 빅리그가 눈앞입니다"
             } else if grade == .e {
                 newLeague = .singleA; result.movedUp = false
-                result.movement = "싱글A로 강등…"
+                result.movement = "싱글A로 강등"
             } else {
                 result.movement = "더블A 잔류"
             }
         case .tripleA:
             if promoteReady(.major) {
                 newLeague = .major; result.movedUp = true
-                result.movement = "🎉 메이저리그 콜업! 꿈의 무대에 섭니다"
+                result.movement = "메이저리그 콜업! 꿈의 무대에 섭니다"
             } else if grade == .e {
                 newLeague = .doubleA; result.movedUp = false
-                result.movement = "더블A로 강등…"
+                result.movement = "더블A로 강등"
             } else {
                 result.movement = "트리플A 잔류"
             }
         case .major:
             if grade == .e {
                 newLeague = .tripleA; result.movedUp = false
-                result.movement = "마이너리그(트리플A) 강등…"
+                result.movement = "마이너리그(트리플A) 강등"
             } else {
                 result.movement = "메이저리그 로스터 잔류"
             }
         }
 
         // 비시즌 사건
-        if !released, Int.random(in: 0..<100) < 35 {
+        if Int.random(in: 0..<100) < 35 {
             let cap = Self.potentialCap(p.potential)
             func bump(_ s: Skill, _ d: Int) { p.skills[s.rawValue] = max(1, min(cap, p.skills[s.rawValue] + d)) }
             switch Int.random(in: 0..<8) {
@@ -684,7 +807,7 @@ final class GameStore {
             case 2:
                 bump(.mental, 3); result.event = "팬들의 응원 편지에 힘을 얻었다. 멘탈 +3"
             case 3:
-                bump(.mental, -2); result.event = "슬럼프 걱정에 잠을 설쳤다… 멘탈 -2"
+                bump(.mental, -2); result.event = "슬럼프 걱정에 잠을 설쳤다. 멘탈 -2"
             case 4:
                 bump(.technique, 4); result.event = "선배에게 비법을 전수받았다! \(Skill.technique.name(for: p.role)) +4"
             case 5:
@@ -696,9 +819,9 @@ final class GameStore {
             }
         }
 
-        // 나이
+        // 나이. 정해진 은퇴 나이는 없고, 능력이 떨어져 불러 주는 팀이 없어질 때 은퇴한다.
         p.age += 1
-        if !released, p.age >= 33 {
+        if p.age >= 33 {
             let maxLoss = (p.age - 31) / 2 + 1
             var lost = 0
             for i in 0..<p.skills.count {
@@ -709,48 +832,77 @@ final class GameStore {
             }
             if lost > 0 { result.agingNote = "세월의 흐름… 능력치 합계 -\(lost)" }
         }
-        if !released, p.age >= 41 {
+        if !released, league != .highSchool, p.age >= 37, grade <= .d {
             released = true
-            releaseReason = "마흔까지 그라운드를 지킨 뒤 박수 속에 은퇴했다."
+            releaseNote = "세대교체 바람 속에 방출 통보를 받았습니다"
         }
 
-        if released {
-            let legend = makeLegend(p, peak: peakOverall(p), reason: releaseReason)
-            let bonus = legend.careerGrade.points * 30
-            state.stars += bonus
-            result.stars += bonus
-            result.retired = legend
-            result.movement = releaseReason
-            state.legends.insert(legend, at: 0)
-            state.players.remove(at: idx)
-            save()
-            return result
+        // 계약 기간
+        var expired = false
+        if newLeague != .highSchool {
+            let left = (p.contractYears ?? 2) - 1
+            p.contractYears = max(0, left)
+            expired = left <= 0
         }
 
-        // 다음 시즌 준비
-        if newLeague != league, newLeague.isUS != league.isUS, newLeague.isUS {
-            p.club = GameData.usClubs.randomElement() ?? "뉴욕 스카이라이너스"
-        }
         p.league = newLeague
-        p.salary = salaryFor(league: newLeague, overall: p.overall, grade: grade)
         p.trainingLeft = trainingPerYear
         result.newLeague = newLeague
+
+        if released || expired {
+            let offers = marketOffers(for: p, grade: grade, released: released)
+            if offers.isEmpty {
+                let reason = released
+                    ? "방출된 뒤 불러 주는 팀이 없어 \(p.age)세에 유니폼을 벗었다."
+                    : "FA 시장에서 새 팀을 찾지 못하고 \(p.age)세에 은퇴했다."
+                let legend = makeLegend(p, peak: peakOverall(p), reason: reason)
+                let bonus = legend.careerGrade.points * 30
+                state.stars += bonus
+                result.stars += bonus
+                result.retired = legend
+                result.movedUp = nil
+                result.movement = reason
+                state.legends.insert(legend, at: 0)
+                state.players.remove(at: idx)
+                save()
+                return result
+            }
+            p.pendingOffers = offers
+            p.mustSign = true
+            p.guaranteed = nil
+            p.salary = 0
+            p.strikes = 0
+            p.contractYears = 0
+            p.club = "무소속 (FA)"
+            result.negotiation = true
+            result.movedUp = nil
+            result.movement = released
+                ? "\(releaseNote). 하지만 \(offers.count)개 구단이 손을 내밀었습니다."
+                : "계약 만료, FA 자격 취득! \(offers.count)개 구단의 제안이 도착했습니다."
+        } else {
+            var optional: [ContractOffer] = []
+            if overseasInterest {
+                optional = overseasOffers(for: p, grade: grade)
+                result.movement += " · 해외 구단의 영입 제안 도착"
+            } else if let o = kboReturnOffer(for: p, grade: grade) {
+                optional = [o]
+                result.movement += " · KBO 구단의 복귀 제안 도착"
+            }
+            if !optional.isEmpty {
+                p.pendingOffers = optional
+                p.mustSign = false
+                result.negotiation = true
+            }
+            if let g = p.guaranteed, g > 0 {
+                p.salary = g
+            } else {
+                p.salary = salaryFor(league: newLeague, overall: p.overall, grade: grade)
+            }
+        }
         result.nextSalary = p.salary
         state.players[idx] = p
         save()
         return result
-    }
-
-    /// KBO에서 받은 미국 진출 제안을 수락
-    func acceptOffer(_ playerID: UUID, league: League) {
-        guard let idx = state.players.firstIndex(where: { $0.id == playerID }) else { return }
-        var p = state.players[idx]
-        p.league = league
-        p.club = GameData.usClubs.randomElement() ?? "뉴욕 스카이라이너스"
-        p.strikes = 0
-        p.salary = salaryFor(league: league, overall: p.overall, grade: .b)
-        state.players[idx] = p
-        save()
     }
 
     /// 자진 은퇴

@@ -77,6 +77,8 @@ jobs:
           shoot 07-quarter quarter
           shoot 07-season season
           shoot 08-hall hall
+          shoot 09-fa fa
+          shoot 10-sign sign
           ls -la shots
 
       - name: Push screenshots to baseball-screenshots branch

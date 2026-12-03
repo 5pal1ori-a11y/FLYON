@@ -35,37 +35,38 @@ private struct TabBar: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            item(.locker, "락커룸", "tshirt.fill")
-            item(.scout, "스카우트", "binoculars.fill")
+            item(.locker, "락커룸", "tshirt")
+            item(.scout, "스카우트", "binoculars")
             homeButton
-            item(.coach, "코치", "person.crop.rectangle.stack.fill")
-            item(.hall, "전당", "trophy.fill")
+            item(.coach, "코치", "person.2")
+            item(.hall, "전당", "trophy")
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.top, 10)
         .padding(.bottom, 6)
         .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color(red: 0.05, green: 0.09, blue: 0.16).opacity(0.96))
-                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 1))
-                .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.bgBottom.opacity(0.55)))
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 1))
+                .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
         )
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.bottom, 4)
     }
 
     private func item(_ tab: AppTab, _ title: String, _ icon: String) -> some View {
         let selected = store.tab == tab
         return Button {
-            withAnimation(.spring(response: 0.3)) { store.tab = tab }
+            withAnimation(.easeOut(duration: 0.2)) { store.tab = tab }
         } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .semibold))
-                    .scaleEffect(selected ? 1.12 : 1)
-                Text(title).font(Theme.body(10, .bold))
+            VStack(spacing: 5) {
+                Image(systemName: selected ? icon + ".fill" : icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .frame(height: 22)
+                Text(title).font(.system(size: 10, weight: selected ? .semibold : .regular))
             }
-            .foregroundStyle(selected ? Theme.gold : Color.white.opacity(0.5))
+            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.42))
             .frame(maxWidth: .infinity)
             .frame(height: 46)
             .contentShape(Rectangle())
@@ -77,24 +78,19 @@ private struct TabBar: View {
     private var homeButton: some View {
         let selected = store.tab == .home
         return Button {
-            withAnimation(.spring(response: 0.3)) { store.tab = .home }
+            withAnimation(.easeOut(duration: 0.2)) { store.tab = .home }
         } label: {
             ZStack {
                 HomePlate()
-                    .fill(LinearGradient(colors: selected ? [Color.white, Theme.gold] : [Color.white.opacity(0.9), Color.white.opacity(0.6)],
-                                         startPoint: .top, endPoint: .bottom))
-                HomePlate()
-                    .stroke(Color.black.opacity(0.25), lineWidth: 2)
-                VStack(spacing: 0) {
-                    Image(systemName: "house.fill").font(.system(size: 17, weight: .bold))
-                    Text("홈").font(Theme.body(10, .heavy))
-                }
-                .foregroundStyle(Color.black.opacity(0.8))
-                .offset(y: -6)
+                    .fill(selected ? Theme.gold : Color.white.opacity(0.92))
+                Image(systemName: "house.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .offset(y: -7)
             }
-            .frame(width: 66, height: 66)
-            .shadow(color: (selected ? Theme.gold : Color.white).opacity(0.45), radius: selected ? 12 : 4)
-            .offset(y: -16)
+            .frame(width: 60, height: 62)
+            .shadow(color: (selected ? Theme.gold : Color.black).opacity(0.35), radius: 10, y: 4)
+            .offset(y: -14)
             .frame(maxWidth: .infinity)
             .frame(height: 46)
         }
