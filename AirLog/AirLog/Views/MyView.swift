@@ -15,6 +15,7 @@ struct MyView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    ScreenTitle(title: "마이", subtitle: "내 정보와 등록한 항공편")
                     profile(nickname: $store.nickname)
                     stats
                     flights
@@ -25,7 +26,7 @@ struct MyView: View {
             }
             .background(Palette.background)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("마이")
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $ticket) { TicketSheet(flight: $0) }
             .confirmationDialog("내 항공편을 모두 지울까요?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("모두 지우기", role: .destructive) { store.removeAll() }

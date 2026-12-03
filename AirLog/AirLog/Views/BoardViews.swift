@@ -145,10 +145,10 @@ struct BoardPanel<Footer: View>: View {
                 Spacer()
                 if isPreview { PreviewBadge() }
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                    Text(Flight.clock(FlightAPI.clockString(context.date)))
                         .font(.board(17))
                         .foregroundStyle(Palette.ink)
-                        .monospacedDigit()
+                        .accessibilityLabel("한국 시각 \(Flight.clock(FlightAPI.clockString(context.date)))")
                 }
             }
             .padding(12)

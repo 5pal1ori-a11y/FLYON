@@ -20,13 +20,6 @@ struct AirLogApp: App {
         bar.backgroundColor = UIColor(Palette.surface)
         UITabBar.appearance().standardAppearance = bar
         UITabBar.appearance().scrollEdgeAppearance = bar
-
-        let navigation = UINavigationBarAppearance()
-        navigation.configureWithOpaqueBackground()
-        navigation.backgroundColor = UIColor(Palette.background)
-        navigation.shadowColor = .clear
-        UINavigationBar.appearance().standardAppearance = navigation
-        UINavigationBar.appearance().scrollEdgeAppearance = navigation
     }
 
     var body: some Scene {

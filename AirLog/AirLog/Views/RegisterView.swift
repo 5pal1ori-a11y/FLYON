@@ -26,6 +26,7 @@ struct RegisterView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    ScreenTitle(title: "항공편 등록", subtitle: "탑승권을 찍으면 편명을 읽어 등록해요")
                     scanCard
                     manualCard
                     resultCard
@@ -34,7 +35,7 @@ struct RegisterView: View {
             }
             .background(Palette.background)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("항공편 등록")
+            .toolbar(.hidden, for: .navigationBar)
             .fullScreenCover(isPresented: $showCamera) {
                 CameraPicker { picked in
                     showCamera = false

@@ -85,7 +85,7 @@ final class FlightStore {
         guard hasKey else {
             isPreview = true
             notice = "인증키가 없어 미리보기 자료를 보여 드려요. 마이 › 인증키에서 넣을 수 있어요."
-            return SampleData.flights(direction)
+            return cacheSample(direction)
         }
         do {
             let flights = try await FlightAPI.flights(direction, key: apiKey, from: "0000", to: "2400")
@@ -96,8 +96,14 @@ final class FlightStore {
         } catch {
             isPreview = true
             notice = "\(error.localizedDescription) 미리보기 자료를 보여 드려요."
-            return SampleData.flights(direction)
+            return cacheSample(direction)
         }
+    }
+
+    private func cacheSample(_ direction: Direction) -> [Flight] {
+        let flights = SampleData.flights(direction)
+        dayCache[direction] = (Date(), flights)
+        return flights
     }
 
     // MARK: 검색

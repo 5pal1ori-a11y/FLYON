@@ -72,6 +72,27 @@ extension View {
     func card(padding: CGFloat = 16) -> some View { modifier(Card(padding: padding)) }
 }
 
+/// 탭 화면 맨 위 제목
+struct ScreenTitle: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.app(30, weight: .heavy))
+                .foregroundStyle(Palette.ink)
+            Text(subtitle)
+                .font(.app(13))
+                .foregroundStyle(Palette.sub)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// 미리보기(가짜) 자료임을 알리는 표시
 struct PreviewBadge: View {
     var body: some View {

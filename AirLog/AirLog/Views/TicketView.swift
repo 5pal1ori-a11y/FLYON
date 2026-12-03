@@ -63,7 +63,7 @@ struct DecorativeBars: View {
 struct TicketView: View {
     let flight: Flight
 
-    private let upperHeight: CGFloat = 330
+    private let upperHeight: CGFloat = 292
     private let stubHeight: CGFloat = 132
 
     var body: some View {
