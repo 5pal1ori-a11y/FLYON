@@ -1,0 +1,36 @@
+# 로컬 개발/단일 서버 배포용.  cp .env.example .env  후  docker compose up --build
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://picko:${POSTGRES_PASSWORD:-picko}@db:5432/picko
+      REDIS_URL: redis://redis:6379/0
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://picko:${POSTGRES_PASSWORD:-picko}@db:5432/picko
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      api: {condition: service_started}
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: picko
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-picko}
+      POSTGRES_DB: picko
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U picko"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7
+volumes:
+  pgdata:
