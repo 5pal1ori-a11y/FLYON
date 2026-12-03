@@ -24,4 +24,4 @@ brew install xcodegen
 cd BaseballLife && xcodegen generate && open BaseballLife.xcodeproj
 ```
 
-`BaseballLife/RELEASE` 를 고쳐 main에 푸시하면 TestFlight(공용 FLYON 앱 자리, 버전 10.0)로 올라간다.
+`BaseballLife/RELEASE` 를 고쳐 main에 푸시하면 TestFlight(공용 FLYON 앱 자리, 버전 11.0)로 올라간다.

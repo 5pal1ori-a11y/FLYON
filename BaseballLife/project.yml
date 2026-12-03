@@ -29,7 +29,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flight.flyon   # 이 저장소의 다른 앱과 같은 FLYON 앱 자리(TestFlight)
         PRODUCT_NAME: BaseballLife
-        MARKETING_VERSION: "10.0"   # Picko와 같은 10.0. 빌드 번호는 Picko(100000+)보다 높은 150000+ 를 쓴다
+        MARKETING_VERSION: "11.0"   # 같은 앱 자리를 쓰는 다른 앱(Picko 10.0)보다 높게 → TestFlight 기본 빌드가 야구인생
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
