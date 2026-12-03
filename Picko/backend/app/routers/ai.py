@@ -5,8 +5,8 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
+from ..ai import knowledge, orchestrator
 from ..ai import llm as llm_module
-from ..ai import orchestrator
 from ..ai.intent import Intent
 from ..catalog import extract_model_number
 from ..deps import DB, DeviceId, OptionalUser, ai_usage, consume_ai_quota, rate_limit
@@ -92,11 +92,17 @@ async def image_search(
         model = extract_model_number(ocr_text)
         if model:
             keyword, certainty = model, "likely"
+        else:
+            # 모델명은 없지만 포장·라벨에 상품 종류나 브랜드가 적혀 있으면 그것으로 '비슷한 상품'을 찾는다
+            found = knowledge.find_product_type(ocr_text)
+            if found is not None and not found.corrected:
+                brand = knowledge.find_brands(ocr_text)[:1]
+                keyword, certainty = " ".join([*brand, found.type.keyword]), "similar"
     if not keyword:
         reason = "사진에서 상품을 알아보지 못했어요." if llm is not None else "사진에서 상품명이나 모델명 글자를 찾지 못했어요."
         return {
             "recognized": False, "message": f"{reason} 찾는 상품을 글자로 입력해 주세요.", "products": [], "providers": [],
-            "notices": [] if llm is not None else ["AI 이미지 분석이 아직 연결되지 않아 사진 속 글자(모델명)로만 검색할 수 있어요."],
+            "notices": [] if llm is not None else ["사진 검색은 사진 속 글자(모델명·상품 종류)를 읽어서 찾아요. 글자가 보이게 다시 찍거나 상품명을 입력해 주세요."],
             "data_status": "ok", "mode": "llm" if llm else "rules", "match_certainty": None, "intent": None, "conditions": [],
             "clarifying_question": None, "suggestions": [], "understanding": None,
         }

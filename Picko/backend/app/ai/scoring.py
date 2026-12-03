@@ -10,6 +10,7 @@ from decimal import Decimal
 from .. import catalog
 from ..catalog import norm
 from ..models import Product
+from . import knowledge
 from .intent import Intent, won
 
 WEIGHTS = {"budget": 30, "purpose": 30, "attributes": 20, "reviews": 10, "purchase": 10}
@@ -34,8 +35,14 @@ def _relevance(title: str, intent: Intent, majority_category: str | None, produc
     tokens = [t for t in intent.search_keyword.split() if t]
     hits = sum(1 for t in tokens if norm(t) and norm(t) in title_n)
     score = hits / len(tokens) if tokens else 0.5
+    ptype = knowledge.type_for_keyword(intent.product_type or "") or knowledge.type_for_keyword(intent.search_keyword)
+    if ptype is not None and score < 0.75:
+        # 표기가 달라도 같은 종류면 관련 상품으로 본다(예: '무선 이어폰' ↔ '블루투스 이어버드')
+        names = [ptype.keyword, *ptype.aliases, *ptype.related]
+        if any(knowledge.squash(n) and knowledge.squash(n) in knowledge.squash(title) for n in names):
+            score = 0.75
     if tokens and hits == len(tokens):
-        reasons.append("검색 조건과 상품명이 일치해요")
+        reasons.append("찾는 상품 종류와 상품명이 일치해요")
     must = [k for k in intent.must_keywords if norm(k)]
     if must:
         ok = sum(1 for k in must if norm(k) in title_n)
@@ -54,8 +61,19 @@ def _relevance(title: str, intent: Intent, majority_category: str | None, produc
 
 def score_products(products: list[Product], intent: Intent, preferred_brands: list[str] | None = None,
                    excluded_brands: list[str] | None = None) -> list[Scored]:
-    preferred = {norm(b) for b in (preferred_brands or []) + intent.brands if norm(b)}
-    excluded = {norm(b) for b in (excluded_brands or []) + intent.exclude_brands if norm(b)}
+    def expand(brands: list[str]) -> set[str]:
+        return {norm(name) for b in brands for name in knowledge.brand_names(b) if norm(name)}
+
+    preferred = expand((preferred_brands or []) + intent.brands)
+    excluded = expand((excluded_brands or []) + intent.exclude_brands)
+    # 사용자가 말한 조건("조용한", "자취방") → 상품명에서 찾아볼 단어 묶음
+    wanted: list[tuple[str, tuple[str, ...]]] = []
+    for key in intent.wants:
+        if key in knowledge.PREFERENCES and knowledge.PREFERENCES[key][2]:
+            wanted.append((knowledge.PREFERENCES[key][1], knowledge.PREFERENCES[key][2]))
+        elif key in knowledge.SITUATIONS and knowledge.SITUATIONS[key][1]:
+            wanted.append((f"{knowledge.SITUATIONS[key][0]}에 맞는", knowledge.SITUATIONS[key][1]))
+    wanted = list(dict(wanted).items())
     tops = Counter((p.source_category or "").split(" > ")[0] for p in products if p.source_category)
     majority = tops.most_common(1)[0][0] if tops else None
 
@@ -65,7 +83,8 @@ def score_products(products: list[Product], intent: Intent, preferred_brands: li
         price = catalog.effective_price(best) if best else None
         item = Scored(product=product, price=price)
         brand_n = norm(product.brand.name) if product.brand else ""
-        if brand_n and brand_n in excluded:
+        title_flat = knowledge.squash(product.canonical_name)
+        if (brand_n and brand_n in excluded) or any(knowledge.squash(b) and knowledge.squash(b) in title_flat for b in excluded):
             continue
 
         # 1) 예산 적합도
@@ -95,9 +114,20 @@ def score_products(products: list[Product], intent: Intent, preferred_brands: li
 
         # 3) 제품 특성(확인 가능한 정보의 충실도 + 선호 브랜드)
         attributes = 0.4 + (0.2 if brand_n else 0) + (0.2 if product.model_number else 0)
-        if brand_n and brand_n in preferred:
+        if preferred and ((brand_n and brand_n in preferred) or any(knowledge.squash(b) in title_flat for b in preferred)):
             attributes += 0.2
-            item.reasons.append(f"선호 브랜드({product.brand.name})예요")
+            item.reasons.append(f"원하는 브랜드({product.brand.name if product.brand else '상품명 기준'})예요")
+        if wanted:
+            # 조건을 말했으면 '확인된 조건의 비율'이 특성 점수의 절반을 차지한다. 상품명에 없으면 확인 못 했다고 적는다.
+            matched = 0
+            for label, words in wanted:
+                found = next((w for w in words if knowledge.squash(w) in title_flat), None)
+                if found:
+                    matched += 1
+                    item.reasons.append(f"'{found}' 표시가 있어 {label} 조건에 맞아요")
+                else:
+                    item.cautions.append(f"{label} 조건은 상품명에서 확인하지 못했어요")
+            attributes = min(1.0, attributes * 0.5 + 0.5 * matched / len(wanted))
 
         # 4) 리뷰 신뢰도 — 현재 연결된 공급처는 리뷰 데이터를 제공하지 않는다
         reviews: float | None = None

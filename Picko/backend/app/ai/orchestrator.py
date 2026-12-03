@@ -1,7 +1,7 @@
 """Shopping Orchestrator.
 
 요청 → 의도 분석 → (필요 시 되묻기) → 공급처 검색 → 정규화·중복 제거 → 점수 → 응답 생성.
-상품·가격은 항상 공급처 검색 결과에서만 가져온다. LLM 이 없거나 실패하면 규칙 기반으로 끝까지 동작한다.
+상품·가격은 항상 공급처 검색 결과에서만 가져온다. 기본 동작은 외부 AI 없이 Picko 엔진(intent·knowledge·scoring·explain)만으로 끝까지 처리한다.
 """
 import time
 
@@ -12,9 +12,10 @@ from ..errors import josa
 from ..models import UserPreference
 from ..providers.base import DataPolicy, SearchQuery
 from ..schemas import product_out
+from . import explain
 from . import llm as llm_module
-from .intent import Intent, describe_conditions, rule_based_intent, won
-from .scoring import Scored, score_products
+from .intent import Intent, budget_phrase, clarify_suggestions, describe_conditions, rule_based_intent
+from .scoring import score_products
 
 MAX_RETURNED = 8
 REVIEW_NOTICE = "연결된 공급처가 리뷰 데이터를 제공하지 않아 리뷰는 추천 점수에 반영하지 않았어요."
@@ -27,25 +28,9 @@ def _understanding(intent: Intent) -> str:
     if intent.purpose:
         parts.append(f"{intent.purpose}용")
     head = " ".join(parts)
-    budget = ""
-    if intent.budget_min and intent.budget_max:
-        budget = f"{won(intent.budget_min)}~{won(intent.budget_max)} "
-    elif intent.budget_max:
-        budget = f"{won(intent.budget_max)} 이하 "
-    elif intent.budget_min:
-        budget = f"{won(intent.budget_min)} 이상 "
+    budget = f"{budget_phrase(intent)} " if budget_phrase(intent) else ""
     text = f"{budget}{intent.search_keyword}".strip()
     return f"{head + ' ' if head else ''}{josa(text, '을', '를')} 찾는 것으로 이해했어요."
-
-
-def _template_item(s: Scored) -> dict:
-    best = catalog.best_offer(s.product)
-    pros = list(dict.fromkeys(s.reasons))[:3]
-    cons = list(dict.fromkeys(s.cautions))
-    if best is not None and best.shipping_fee is None:
-        cons.append("배송비는 판매처에서 확인이 필요해요")
-    reason = pros[0] if pros else "검색 조건과 관련된 상품이에요"
-    return {"reason": reason, "pros": pros, "cons": cons[:3], "best_for": None, "analysis_source": "rules"}
 
 
 async def run(
@@ -81,12 +66,12 @@ async def run(
         return base
     if intent.needs_clarification or not intent.search_keyword:
         question = intent.clarifying_question or "어떤 종류의 상품을 찾으세요?"
-        base.update(message=question, clarifying_question=question)
+        base.update(message=question, clarifying_question=question, suggestions=clarify_suggestions(intent))
         return base
 
     base["understanding"] = _understanding(intent)
     query = SearchQuery(
-        keyword=" ".join([*intent.brands[:1], intent.search_keyword]).strip(), limit=30,
+        keyword=" ".join([*[b for b in intent.brands[:1] if b not in intent.search_keyword], intent.search_keyword]).strip(), limit=30,
         sort=intent.sort or "relevance", price_min=intent.budget_min, price_max=None,
     )
     result = await search_service.search(db, query)
@@ -110,7 +95,7 @@ async def run(
         base["suggestions"] = [f"{intent.search_keyword} 예산 없이 다시 찾아줘"] if intent.budget_max else []
         return base
 
-    items = {s.product.id: _template_item(s) for s in scored}
+    items = {s.product.id: explain.describe(s, scored, intent) for s in scored}
     notices.append(REVIEW_NOTICE)
     if any(s.over_budget for s in scored):
         notices.append("예산 안에서 찾은 상품이 적어 예산을 조금 넘는 상품도 함께 보여드려요.")
@@ -142,10 +127,8 @@ async def run(
         elif scored:
             notices.append("공급처 약관상 AI 분석 허용 여부가 확인되지 않아, 상품 설명은 확인된 데이터만으로 작성했어요.")
 
-    top = scored[0]
     if summary is None:
-        price_text = f" 현재 확인된 가격은 {won(top.price)}이에요." if top.price is not None else ""
-        summary = f"{base['understanding']} 조건에 맞는 상품 {len(scored)}개를 찾았어요. 가장 잘 맞는 상품은 '{top.product.canonical_name}'이에요.{price_text}"
+        summary = explain.summarize(base["understanding"], scored, items, intent)
     base["message"] = summary
     base["products"] = [
         {
@@ -154,11 +137,6 @@ async def run(
         }
         for s in scored
     ]
-    suggestions = []
-    if intent.sort != "price_asc":
-        suggestions.append("더 저렴한 걸로 찾아줘")
-    if not intent.budget_max and top.price is not None:
-        suggestions.append(f"{won(int(top.price) // 10000 * 10000 or int(top.price))} 이하로만 보여줘")
-    base["suggestions"] = suggestions
+    base["suggestions"] = explain.followups(scored, intent)
     base["latency_ms"] = int((time.monotonic() - started) * 1000)
     return base

@@ -14,7 +14,7 @@
 | 응답 형식 대조 | 앱의 Swift 모델 ↔ 실행 중인 서버의 실제 JSON 자동 대조(14개 응답) | 불일치 없음 |
 | 관리자 페이지 | Playwright 로 13개 메뉴 실동작 확인 | 통과 |
 | 실제 공급처(쿠팡) 호출 | — | **미실시**(키 없음). 서명·정규화는 가짜 HTTP 응답으로만 테스트 |
-| 실제 LLM 호출 | — | **미실시**(키 없음). 가짜 LLM 으로 흐름·방어 로직만 테스트 |
+| AI(Picko 엔진) | pytest + 로컬 서버 대화 확인 | 통과. 외부 AI 호출 없음(코드에 외부 AI 의존이 없음을 테스트로 고정) |
 | 실기기(음성·카메라·푸시·Apple 로그인) | — | **미실시** |
 
 CI 워크플로: `picko-backend-tests`, `picko-build-check`, `picko-screenshots` (모두 `picko-app` 브랜치에서 성공).
@@ -68,10 +68,10 @@ CI 워크플로: `picko-backend-tests`, `picko-build-check`, `picko-screenshots`
 | 가짜 상품이 섞이지 않는다 | `test_search_returns_only_provider_data_and_dedupes`, `test_no_provider_means_no_products_not_fake_ones` |
 | 샘플 데이터가 운영에 나가지 않는다 | `test_mock_provider_never_loads_in_production` |
 | 약관이 금지한 추적을 하지 않는다 | `test_price_alert_unsupported_when_provider_forbids_tracking` |
-| 약관이 금지하면 LLM 에 상품 정보를 보내지 않는다 | `test_llm_gets_no_product_data_when_provider_policy_forbids` |
+| 약관이 금지하면 (나중에 붙일) 외부 모델에 상품 정보를 보내지 않는다 | `test_llm_gets_no_product_data_when_provider_policy_forbids` |
 | 보관 기간 준수 | `test_purge_respects_retention_and_keeps_saved_products` |
 
-## 3. AI 테스트 (15)
+## 3. AI 테스트 (22)
 
 - 예산 표현 해석("15만 원 이하", "1,200,000원", "10~20만원" 등)
 - 예시 문장의 의도 분석(검색어·예산·대상·용도)
@@ -80,16 +80,19 @@ CI 워크플로: `picko-backend-tests`, `picko-build-check`, `picko-screenshots`
 - **제휴 여부를 바꿔도 순위·점수가 변하지 않는다**
 - 조건이 막연하면 추측하지 않고 되묻는다
 - 결과가 없으면 없다고 말한다
-- **LLM 이 지어낸 상품 ID 는 버린다**
-- LLM 이 엉뚱한 카테고리를 끼워 넣지 못한다
-- LLM 장애 시 규칙 기반으로 대체하고 그 사실을 알린다
+- **Picko 엔진**: 오타 교정(이어펀→이어폰), 줄임말(로청·블투·노캔), 브랜드·제외 브랜드, 선호 조건(조용한·가벼운), '아이폰'을 받는 사람 '아이'로 오해하지 않기
+- 이어 묻기: "삼성 걸로", "더 좋은 걸로", "소니는 빼고", "20만원까지"
+- 잡담은 검색하지 않고, 막연한 선물 요청에는 고를 수 있는 선택지를 준다
+- 말한 조건(노이즈캔슬링)이 순위와 추천 이유에 반영된다
+- 코드·설정에 외부 AI 의존(anthropic/openai/API 키)이 없다
+- 확장 훅 방어: 외부 모델을 붙여도 지어낸 상품 ID·엉뚱한 카테고리는 버리고, 장애 시 자체 엔진으로 대체한다(가짜 모델로 테스트)
 - 쇼핑과 무관한 요청 처리
 - 이어 묻기("더 저렴한 걸로")가 직전 조건을 유지, 남의 대화 접근 불가
 - 일일 사용량 한도
 - AI 요청 로그 기록
-- 사진 검색 경로(글자 인식 결과 / LLM 판별 / 인식 실패)
+- 사진 검색 경로(모델명 글자 / 상품 종류 글자 / 인식 실패)
 
-한계: LLM 관련 테스트는 가짜 LLM 을 쓴다. 실제 모델의 의도 분석 품질·응답 시간은 키를 받은 뒤 측정해야 한다.
+한계: Picko 엔진은 사전·규칙 기반이다. 샘플 상품으로만 검증했고, 실제 공급처 상품명에서의 품질은 쿠팡 키를 받은 뒤 측정해야 한다.
 
 ## 4. UI 테스트
 

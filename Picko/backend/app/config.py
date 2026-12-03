@@ -29,9 +29,6 @@ class Settings(BaseSettings):
     apns_private_key: str = ""
     apns_use_sandbox: bool = True
 
-    llm_provider: str = "none"
-    anthropic_api_key: str = ""
-    llm_model: str = "claude-opus-5-5"
 
     coupang_access_key: str = ""
     coupang_secret_key: str = ""
