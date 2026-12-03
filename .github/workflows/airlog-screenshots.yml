@@ -69,6 +69,8 @@ jobs:
           shoot 03-ticket ticket
           shoot 04-register register
           shoot 05-my my
+          shoot 06-search-empty search-empty
+          shoot 07-register-found register-found
           ls -la shots
 
       - name: Push screenshots to airlog-screenshots branch

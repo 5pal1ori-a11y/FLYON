@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// 마이: 내 정보, 내 항공편, 인증키, 안내
+/// 마이: 내 항공 기록(프로필·통계·내 항공편)과 맨 아래 설정
 struct MyView: View {
     @Environment(FlightStore.self) private var store
     @State private var ticket: Flight?
     @State private var confirmClear = false
+    @FocusState private var editingName: Bool
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -14,15 +15,18 @@ struct MyView: View {
         @Bindable var store = store
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ScreenTitle(title: "마이", subtitle: "내 정보와 등록한 항공편")
-                    profile(nickname: $store.nickname)
-                    stats
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        profile(nickname: $store.nickname)
+                        stats
+                    }
                     flights
                     keySection(userKey: $store.userKey)
                     about
                 }
-                .padding(16)
+                .padding(.horizontal, Space.screen)
+                .padding(.top, Space.m)
+                .padding(.bottom, Space.l)
             }
             .background(Palette.background)
             .scrollDismissesKeyboard(.interactively)
@@ -35,191 +39,225 @@ struct MyView: View {
         }
     }
 
-    private func profile(nickname: Binding<String>) -> some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Circle().fill(Palette.amber)
-                Image("LogoMark")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(Palette.board)
-                    .padding(14)
-            }
-            .frame(width: 60, height: 60)
-            .accessibilityHidden(true)
+    // MARK: 프로필
 
-            VStack(alignment: .leading, spacing: 4) {
-                TextField("닉네임을 입력하세요", text: nickname)
-                    .font(.app(20, weight: .bold))
+    private func profile(nickname: Binding<String>) -> some View {
+        HStack(spacing: Space.m) {
+            Image("LogoMark")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(Palette.ink)
+                .padding(14)
+                .frame(width: 56, height: 56)
+                .background(Palette.raised, in: Circle())
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                TextField("", text: nickname, prompt: Text("닉네임").foregroundStyle(Palette.faint))
+                    .font(.system(size: 24, weight: .bold))
                     .foregroundStyle(Palette.ink)
                     .submitLabel(.done)
-                Text("이 기기에만 저장돼요")
-                    .font(.app(12))
-                    .foregroundStyle(Palette.faint)
+                    .focused($editingName)
+                    .accessibilityLabel("닉네임")
+                Text("나의 항공 기록")
+                    .font(.note)
+                    .foregroundStyle(Palette.sub)
             }
+
+            Button { editingName = true } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.sub)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("닉네임 고치기")
         }
-        .card()
     }
+
+    // MARK: 통계
 
     private var stats: some View {
-        HStack(spacing: 12) {
-            stat("\(store.saved.count)", "등록한 항공편", "bookmark.fill")
-            stat("\(Set(store.saved.map(\.airportCode).filter { !$0.isEmpty }).count)", "오간 공항", "mappin.and.ellipse")
-            stat("\(Set(store.saved.map(\.airline).filter { !$0.isEmpty }).count)", "이용 항공사", "airplane")
+        HStack(spacing: 0) {
+            stat(store.saved.count, "항공편")
+            divider
+            stat(Set(store.saved.map(\.airportCode).filter { !$0.isEmpty }).count, "공항")
+            divider
+            stat(Set(store.saved.map(\.airline).filter { !$0.isEmpty }).count, "항공사")
         }
+        .padding(.vertical, 20)
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
-    private func stat(_ value: String, _ title: String, _ icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.amber)
-            Text(value)
-                .font(.board(26))
+    private var divider: some View {
+        Rectangle().fill(Palette.hairline).frame(width: 1, height: 36)
+    }
+
+    private func stat(_ value: Int, _ title: String) -> some View {
+        VStack(spacing: 4) {
+            Text("\(value)")
+                .font(.system(size: 30, weight: .bold))
+                .monospacedDigit()
                 .foregroundStyle(Palette.ink)
+                .contentTransition(.numericText())
             Text(title)
-                .font(.app(12))
+                .font(.note)
                 .foregroundStyle(Palette.sub)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 14)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
+    // MARK: 내 항공편
+
     private var flights: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("내 항공편")
-                    .font(.app(17, weight: .bold))
-                    .foregroundStyle(Palette.ink)
-                Spacer()
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionHeader(title: "내 항공편") {
                 if !store.saved.isEmpty {
                     Button("모두 지우기") { confirmClear = true }
-                        .font(.app(13, weight: .medium))
+                        .font(.note)
                         .foregroundStyle(Palette.sub)
+                        .buttonStyle(PressStyle())
                 }
             }
             if store.saved.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "ticket")
-                        .font(.system(size: 30, weight: .light))
-                        .foregroundStyle(Palette.faint)
-                    Text("아직 등록한 항공편이 없어요.\n홈에서 검색하거나 항공편 등록 탭에서 탑승권을 찍어 보세요.")
-                        .font(.app(13))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Palette.sub)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 26)
-                .card()
+                EmptyState(
+                    icon: "ticket",
+                    title: "아직 등록한 항공편이 없어요",
+                    message: "홈에서 검색하거나 항공편 등록 탭에서\n탑승권을 찍어 보세요."
+                )
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(store.saved.enumerated()), id: \.element.id) { index, flight in
-                        HStack(spacing: 0) {
-                            Button { ticket = flight } label: {
-                                savedRow(flight)
+                        Button { ticket = flight } label: {
+                            savedRow(flight)
+                        }
+                        .buttonStyle(PressStyle())
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                withAnimation { store.remove(flight) }
+                            } label: {
+                                Label("내 항공편에서 빼기", systemImage: "trash")
                             }
-                            .buttonStyle(.plain)
-                            Button { store.remove(flight) } label: {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(Palette.faint)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .accessibilityLabel("\(flight.flightId) 지우기")
                         }
                         if index < store.saved.count - 1 {
-                            Rectangle().fill(Palette.hairline).frame(height: 0.5).padding(.leading, 16)
+                            Rectangle().fill(Palette.hairline).frame(height: 1).padding(.leading, Space.m)
                         }
                     }
                 }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Palette.hairline, lineWidth: 1)
-                )
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                Text("길게 누르면 뺄 수 있어요.")
+                    .font(.note)
+                    .foregroundStyle(Palette.faint)
             }
         }
     }
 
     private func savedRow(_ flight: Flight) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: flight.direction.icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Palette.amber)
-                .frame(width: 34, height: 34)
-                .background(Palette.raised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: Space.m) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: Space.s) {
+                    Text(flight.direction == .departure ? "ICN" : code(flight))
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.faint)
+                    Text(flight.direction == .departure ? code(flight) : "ICN")
+                }
+                .font(.code(17))
+                .foregroundStyle(Palette.ink)
                 HStack(spacing: 6) {
-                    Text(flight.flightId).font(.board(15)).foregroundStyle(Palette.ink)
+                    Text(flight.flightId)
+                        .font(.code(13, weight: .medium))
+                        .foregroundStyle(Palette.ink.opacity(0.8))
+                    Text(flight.airportName)
+                        .font(.note)
+                        .foregroundStyle(Palette.sub)
+                        .lineLimit(1)
                     if flight.isSample { PreviewBadge() }
                 }
-                Text(flight.direction == .departure
-                     ? "인천 → \(flight.airportName)"
-                     : "\(flight.airportName) → 인천")
-                    .font(.app(13))
+            }
+            Spacer(minLength: Space.s)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(flight.dateText)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                Text(flight.displayTime)
+                    .font(.code(13, weight: .regular))
                     .foregroundStyle(Palette.sub)
-                    .lineLimit(1)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(flight.displayTime).font(.board(14)).foregroundStyle(Palette.amber)
-                Text(flight.dateText).font(.app(11)).foregroundStyle(Palette.faint)
-            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.faint)
         }
-        .padding(.leading, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, Space.m)
+        .padding(.vertical, 14)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("탑승권 보기")
     }
 
+    private func code(_ flight: Flight) -> String {
+        flight.airportCode.isEmpty ? "–" : flight.airportCode
+    }
+
+    // MARK: 설정
+
     private func keySection(userKey: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("인증키")
-                    .font(.app(17, weight: .bold))
-                    .foregroundStyle(Palette.ink)
-                Spacer()
-                Label(store.hasKey ? (store.isPreview ? "확인 필요" : "연결됨") : "없음",
-                      systemImage: store.hasKey && !store.isPreview ? "checkmark.circle.fill" : "exclamationmark.circle")
-                    .font(.app(12, weight: .bold))
-                    .foregroundStyle(store.hasKey && !store.isPreview ? Palette.good : Palette.warn)
+        let connected = store.hasKey && !store.isPreview
+        return VStack(alignment: .leading, spacing: Space.m) {
+            SectionHeader(title: "인증키") {
+                HStack(spacing: 6) {
+                    Circle().fill(connected ? Palette.good : Palette.warn).frame(width: 6, height: 6)
+                    Text(connected ? "연결됨" : (store.hasKey ? "확인 필요" : "없음"))
+                        .font(.noteStrong)
+                        .foregroundStyle(connected ? Palette.good : Palette.warn)
+                }
             }
-            SecureField("공공데이터포털 일반 인증키", text: userKey)
-                .font(.board(13, weight: .medium))
+            SecureField("", text: userKey, prompt: Text("공공데이터포털 일반 인증키").foregroundStyle(Palette.faint))
+                .font(.code(15, weight: .regular))
+                .foregroundStyle(Palette.ink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .padding(.horizontal, 12)
-                .frame(height: 46)
-                .background(Palette.board, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, Space.m)
+                .frame(height: 54)
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous))
                 .onSubmit { Task { await store.refreshBoard() } }
-            Text("공공데이터포털에서 \"인천국제공항공사_여객편 운항현황(다국어)\" 활용 신청 후 받은 본인 키를 넣어요. 키는 이 기기에만 저장돼요.")
-                .font(.app(12))
+            Text("공공데이터포털에서 \"인천국제공항공사_여객편 운항현황(다국어)\"를 활용 신청하고 받은 본인 키를 넣어요. 키는 이 기기에만 저장돼요.")
+                .font(.note)
                 .foregroundStyle(Palette.sub)
+                .lineSpacing(2)
             if let url = URL(string: "https://www.data.go.kr") {
-                Link("data.go.kr에서 발급받기", destination: url)
-                    .font(.app(13, weight: .semibold))
+                Link(destination: url) {
+                    HStack(spacing: 4) {
+                        Text("data.go.kr에서 발급받기")
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .font(.noteStrong)
+                    .foregroundStyle(Palette.ink)
+                }
             }
         }
-        .card()
     }
 
     private var about: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("안내")
-                .font(.app(17, weight: .bold))
-                .foregroundStyle(Palette.ink)
+        VStack(alignment: .leading, spacing: Space.s) {
+            SectionHeader("안내")
+                .padding(.bottom, Space.xs)
             Group {
-                Text("· 자료 출처: 공공데이터포털 · 인천국제공항공사 여객편 운항현황")
-                Text("· AIRLOG는 인천국제공항공사나 항공사와 관계없는 비공식 앱이에요.")
-                Text("· 운항 정보는 실제와 다를 수 있어요. 탑승 전에는 공항 전광판과 항공사 안내를 확인하세요.")
-                Text("· 닉네임, 내 항공편, 인증키는 이 기기에만 저장하고 서버로 보내지 않아요.")
+                Text("자료 출처: 공공데이터포털 · 인천국제공항공사 여객편 운항현황")
+                Text("AIRLOG는 인천국제공항공사나 항공사와 관계없는 비공식 앱이에요.")
+                Text("운항 정보는 실제와 다를 수 있어요. 탑승 전에는 공항 전광판과 항공사 안내를 확인하세요.")
+                Text("닉네임, 내 항공편, 인증키는 이 기기에만 저장하고 서버로 보내지 않아요.")
             }
-            .font(.app(12))
+            .font(.note)
             .foregroundStyle(Palette.sub)
+            .lineSpacing(2)
             Text("버전 \(version)")
-                .font(.app(12))
+                .font(.note)
                 .foregroundStyle(Palette.faint)
+                .padding(.top, Space.xs)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
     }
 }

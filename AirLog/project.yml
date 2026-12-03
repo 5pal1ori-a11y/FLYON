@@ -29,9 +29,9 @@ targets:
           UIApplicationSupportsMultipleScenes: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.flight.airlog
+        PRODUCT_BUNDLE_IDENTIFIER: com.flight.flyon   # 이 저장소의 다른 앱과 같은 FLYON 앱 자리
         PRODUCT_NAME: AirLog
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "9.0"   # 같은 앱 자리를 쓰는 다른 앱(SAY! 8.0)보다 높게 → TestFlight 기본 빌드가 AIRLOG
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"

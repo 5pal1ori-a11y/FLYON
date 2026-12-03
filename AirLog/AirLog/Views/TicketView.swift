@@ -2,13 +2,13 @@ import SwiftUI
 
 /// 탑승권 종이 모양: 모서리가 둥글고 절취선 양쪽이 반원으로 파여 있다.
 struct TicketShape: Shape {
-    /// 위에서부터 절취선까지의 비율
-    var notchAt: CGFloat = 0.7
-    var notch: CGFloat = 11
-    var corner: CGFloat = 22
+    /// 위에서부터 절취선까지의 거리
+    var notchY: CGFloat
+    var notch: CGFloat = 10
+    var corner: CGFloat = 20
 
     func path(in rect: CGRect) -> Path {
-        let y = rect.minY + rect.height * notchAt
+        let y = rect.minY + notchY
         var p = Path()
         p.move(to: CGPoint(x: rect.minX + corner, y: rect.minY))
         p.addLine(to: CGPoint(x: rect.maxX - corner, y: rect.minY))
@@ -38,24 +38,29 @@ struct TicketShape: Shape {
 struct DecorativeBars: View {
     let seed: String
 
-    private var widths: [CGFloat] {
+    private var bars: [(width: CGFloat, ink: Bool)] {
         var state: UInt64 = 1469598103934665603
         for byte in seed.utf8 { state = (state ^ UInt64(byte)) &* 1099511628211 }
-        return (0..<46).map { _ in
+        return (0..<72).map { index in
             state = state &* 6364136223846793005 &+ 1442695040888963407
-            return CGFloat((state >> 33) % 3) + 1
+            return (CGFloat((state >> 33) % 3) + 1, index.isMultiple(of: 2))
         }
     }
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(widths.enumerated()), id: \.offset) { index, width in
-                Rectangle()
-                    .fill(index.isMultiple(of: 7) ? Color.clear : Palette.paperInk)
-                    .frame(width: width)
+        GeometryReader { proxy in
+            let bars = self.bars
+            let total = bars.reduce(0) { $0 + $1.width }
+            let unit = proxy.size.width / total
+            HStack(spacing: 0) {
+                ForEach(Array(bars.enumerated()), id: \.offset) { _, bar in
+                    Rectangle()
+                        .fill(bar.ink ? Palette.paperInk : Color.clear)
+                        .frame(width: bar.width * unit)
+                }
             }
         }
-        .frame(height: 44)
+        .frame(height: 48)
         .accessibilityHidden(true)
     }
 }
@@ -63,145 +68,158 @@ struct DecorativeBars: View {
 struct TicketView: View {
     let flight: Flight
 
-    private let upperHeight: CGFloat = 292
-    private let stubHeight: CGFloat = 132
+    @State private var upperHeight: CGFloat = 300
 
     var body: some View {
         let status = flight.status
         VStack(spacing: 0) {
-            // 윗부분
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Image("LogoFull")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(height: 16)
-                        .foregroundStyle(Palette.paperInk)
-                    Spacer()
-                    Text(flight.direction == .departure ? "BOARDING PASS" : "ARRIVAL PASS")
-                        .font(.board(11))
-                        .foregroundStyle(Palette.paperSub)
-                }
-
-                HStack(alignment: .center) {
-                    endpoint(code: flight.direction == .departure ? "ICN" : code,
-                             name: flight.direction == .departure ? "인천" : flight.airportName,
-                             alignment: .leading)
-                    Spacer(minLength: 8)
-                    VStack(spacing: 4) {
-                        Image(systemName: "airplane")
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(Palette.paperInk)
-                        Text(flight.flightId)
-                            .font(.board(13))
-                            .foregroundStyle(Palette.paperInk)
+            upper
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { upperHeight = proxy.size.height }
+                            .onChange(of: proxy.size.height) { _, height in upperHeight = height }
                     }
-                    Spacer(minLength: 8)
-                    endpoint(code: flight.direction == .departure ? code : "ICN",
-                             name: flight.direction == .departure ? flight.airportName : "인천",
-                             alignment: .trailing)
-                }
+                )
 
-                Rectangle().fill(Palette.paperSub.opacity(0.25)).frame(height: 1)
-
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 14) {
-                    GridRow {
-                        field("항공사", flight.airline.isEmpty ? "-" : flight.airline)
-                        field("날짜", flight.dateText.isEmpty ? "-" : flight.dateText)
-                        field(flight.direction == .departure ? "출발 시각" : "도착 시각", flight.displayTime,
-                              note: flight.isTimeChanged ? "예정 \(flight.scheduledText)" : nil)
-                    }
-                    GridRow {
-                        field("터미널", flight.terminal.isEmpty ? "-" : flight.terminal)
-                        if flight.direction == .departure {
-                            field("탑승구", flight.gate.isEmpty ? "-" : flight.gate, large: true)
-                            field("체크인", flight.checkin.isEmpty ? "-" : flight.checkin)
-                        } else {
-                            field("수취대", flight.carousel.isEmpty ? "-" : flight.carousel, large: true)
-                            field("출구", flight.exitGate.isEmpty ? "-" : flight.exitGate)
-                        }
-                    }
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(22)
-            .frame(height: upperHeight)
-
-            // 절취선
             Line()
-                .stroke(Palette.paperSub.opacity(0.55), style: StrokeStyle(lineWidth: 1.2, dash: [5, 5]))
+                .stroke(Palette.paperLine, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1, 7]))
                 .frame(height: 1)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 22)
 
-            // 아랫부분
-            VStack(spacing: 10) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("현황")
-                            .font(.app(11, weight: .medium))
-                            .foregroundStyle(Palette.paperSub)
-                        Text(status.text)
-                            .font(.app(18, weight: .heavy))
-                            .foregroundStyle(Palette.paperInk)
-                    }
+            // 아랫부분: 현황과 막대무늬
+            VStack(alignment: .leading, spacing: Space.m) {
+                HStack(alignment: .lastTextBaseline) {
+                    label("현황")
                     Spacer()
-                    if !flight.masterFlightId.isEmpty {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("실제 운항")
-                                .font(.app(11, weight: .medium))
-                                .foregroundStyle(Palette.paperSub)
-                            Text(flight.masterFlightId)
-                                .font(.board(15))
-                                .foregroundStyle(Palette.paperInk)
-                        }
-                    }
                     if flight.isSample { PreviewBadge() }
+                    Text(status.text)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Palette.paperInk)
                 }
                 DecorativeBars(seed: flight.id)
                 Text("AIRLOG 기록용 · 실제 탑승권이 아닙니다")
-                    .font(.app(10, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Palette.paperSub)
+                    .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 14)
-            .frame(height: stubHeight)
+            .padding(.horizontal, Space.l)
+            .padding(.top, 20)
+            .padding(.bottom, 20)
         }
         .background(Palette.paper)
-        .clipShape(TicketShape(notchAt: upperHeight / (upperHeight + stubHeight + 1)))
-        .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+        .clipShape(TicketShape(notchY: upperHeight))
         .accessibilityElement(children: .combine)
     }
 
-    private var code: String { flight.airportCode.isEmpty ? "---" : flight.airportCode }
+    private var upper: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // 머리: 로고와 편명
+            HStack(alignment: .center) {
+                Image("LogoFull")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 14)
+                    .foregroundStyle(Palette.paperInk)
+                Spacer()
+                Text(flight.flightId)
+                    .font(.code(15))
+                    .foregroundStyle(Palette.paperInk)
+            }
+            .padding(.bottom, Space.l)
+
+            // 구간
+            HStack(alignment: .top, spacing: Space.s) {
+                endpoint(code: flight.direction == .departure ? "ICN" : code,
+                         name: flight.direction == .departure ? "인천" : flight.airportName,
+                         alignment: .leading)
+                routeLine
+                    .padding(.top, 26)
+                endpoint(code: flight.direction == .departure ? code : "ICN",
+                         name: flight.direction == .departure ? flight.airportName : "인천",
+                         alignment: .trailing)
+            }
+            .padding(.bottom, Space.l)
+
+            Rectangle().fill(Palette.paperLine).frame(height: 1)
+                .padding(.bottom, 20)
+
+            // 정보
+            Grid(alignment: .leading, horizontalSpacing: Space.m, verticalSpacing: 20) {
+                GridRow {
+                    field("날짜", flight.dateText.isEmpty ? "–" : flight.dateText)
+                    field(flight.direction == .departure ? "출발" : "도착", flight.displayTime,
+                          note: flight.isTimeChanged ? "예정 \(flight.scheduledText)" : nil, mono: true)
+                    field("항공사", flight.airline.isEmpty ? "–" : flight.airline)
+                }
+                GridRow {
+                    field("터미널", flight.terminal.isEmpty ? "–" : flight.terminal)
+                    if flight.direction == .departure {
+                        field("탑승구", flight.gate.isEmpty ? "–" : flight.gate, mono: true)
+                        field("체크인", flight.checkin.isEmpty ? "–" : flight.checkin, mono: true)
+                    } else {
+                        field("수취대", flight.carousel.isEmpty ? "–" : flight.carousel, mono: true)
+                        field("출구", flight.exitGate.isEmpty ? "–" : flight.exitGate, mono: true)
+                    }
+                }
+                if !flight.masterFlightId.isEmpty {
+                    GridRow {
+                        field("실제 운항", flight.masterFlightId, mono: true)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.top, Space.l)
+        .padding(.bottom, Space.l)
+    }
+
+    private var code: String { flight.airportCode.isEmpty ? "–" : flight.airportCode }
+
+    private var routeLine: some View {
+        HStack(spacing: 6) {
+            Line().stroke(Palette.paperLine, lineWidth: 1.5).frame(height: 1)
+            Image(systemName: "airplane")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.paperInk)
+            Line().stroke(Palette.paperLine, lineWidth: 1.5).frame(height: 1)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
+    }
 
     private func endpoint(code: String, name: String, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 2) {
             Text(code)
-                .font(.system(size: 40, weight: .heavy, design: .rounded))
+                .font(.system(size: 44, weight: .bold))
+                .kerning(-0.5)
                 .foregroundStyle(Palette.paperInk)
+                .lineLimit(1)
+                .fixedSize()
             Text(name.isEmpty ? " " : name)
-                .font(.app(13, weight: .medium))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(Palette.paperSub)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
         }
-        .frame(maxWidth: 120, alignment: alignment == .leading ? .leading : .trailing)
     }
 
-    private func field(_ title: String, _ value: String, note: String? = nil, large: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.app(11, weight: .medium))
-                .foregroundStyle(Palette.paperSub)
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Palette.paperSub)
+    }
+
+    private func field(_ title: String, _ value: String, note: String? = nil, mono: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            label(title)
             Text(value)
-                .font(.app(large ? 24 : 17, weight: .bold))
+                .font(mono ? .code(18) : .system(size: 18, weight: .semibold))
                 .foregroundStyle(Palette.paperInk)
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .minimumScaleFactor(0.65)
             if let note {
                 Text(note)
-                    .font(.app(10))
+                    .font(.system(size: 12))
                     .foregroundStyle(Palette.paperSub)
             }
         }
@@ -225,44 +243,65 @@ struct TicketSheet: View {
     let flight: Flight
 
     var body: some View {
-        NavigationStack {
+        let saved = store.isSaved(flight)
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(flight.direction == .departure ? "출발편" : "도착편")
+                        .font(.note)
+                        .foregroundStyle(Palette.sub)
+                    Text(flight.flightId)
+                        .font(.sectionTitle)
+                        .foregroundStyle(Palette.ink)
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.sub)
+                        .frame(width: 36, height: 36)
+                        .background(Palette.raised, in: Circle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("닫기")
+            }
+            .padding(.horizontal, Space.screen)
+            .padding(.top, Space.l)
+            .padding(.bottom, Space.m)
+
             ScrollView {
-                VStack(spacing: 22) {
+                VStack(spacing: Space.m) {
                     TicketView(flight: flight)
-                        .padding(.top, 8)
-
-                    let saved = store.isSaved(flight)
-                    Button {
-                        if saved { store.remove(flight) } else { store.save(flight) }
-                    } label: {
-                        Label(saved ? "내 항공편에서 빼기" : "내 항공편으로 등록",
-                              systemImage: saved ? "bookmark.slash" : "bookmark.fill")
-                            .font(.app(16, weight: .bold))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .foregroundStyle(saved ? Palette.ink : Palette.board)
-                            .background(saved ? Palette.raised : Palette.amber,
-                                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                    .sensoryFeedback(.success, trigger: saved)
-
-                    Text("운항 정보는 바뀔 수 있어요. 탑승 전에는 공항 전광판과 항공사 안내를 꼭 확인하세요.")
-                        .font(.app(12))
+                    Text("운항 정보는 바뀔 수 있어요. 탑승 전에는 공항 전광판과 항공사 안내를 확인하세요.")
+                        .font(.note)
                         .foregroundStyle(Palette.faint)
                         .multilineTextAlignment(.center)
+                        .lineSpacing(2)
+                        .padding(.horizontal, Space.m)
                 }
-                .padding(20)
+                .padding(.horizontal, Space.screen)
+                .padding(.bottom, Space.m)
             }
-            .background(Palette.background)
-            .navigationTitle(flight.flightId)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("닫기") { dismiss() }
+
+            Group {
+                if saved {
+                    Button { store.remove(flight) } label: {
+                        Label("내 항공편에서 빼기", systemImage: "bookmark.slash")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                } else {
+                    Button { store.save(flight) } label: {
+                        Label("내 항공편으로 등록", systemImage: "bookmark.fill")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
                 }
             }
+            .padding(.horizontal, Space.screen)
+            .padding(.top, Space.s)
+            .padding(.bottom, Space.m)
+            .sensoryFeedback(.success, trigger: saved)
         }
+        .background(Palette.background)
         .preferredColorScheme(.dark)
     }
 }

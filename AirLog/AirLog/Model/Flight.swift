@@ -87,12 +87,10 @@ struct FlightStatus {
                 color = Palette.bad
             } else if r.contains("지연") {
                 color = Palette.warn
-            } else if r.contains("탑승") || r.contains("마감") {
+            } else if r.contains("탑승") || r.contains("마감") || r.contains("출발") || r.contains("도착") || r.contains("착륙") {
                 color = Palette.good
-            } else if r.contains("출발") || r.contains("도착") || r.contains("착륙") {
-                color = Palette.info
             } else {
-                color = Palette.amber
+                color = Palette.ink
             }
         }
     }

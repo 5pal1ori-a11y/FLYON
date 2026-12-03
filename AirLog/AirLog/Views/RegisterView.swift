@@ -11,7 +11,7 @@ struct RegisterView: View {
     @State private var image: UIImage?
     @State private var isReading = false
     @State private var candidates: [String] = []
-    @State private var readMessage: String?
+    @State private var readFailed = false
 
     @State private var flightNumber = ""
     @State private var isLooking = false
@@ -25,13 +25,25 @@ struct RegisterView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ScreenTitle(title: "항공편 등록", subtitle: "탑승권을 찍으면 편명을 읽어 등록해요")
-                    scanCard
-                    manualCard
-                    resultCard
+                VStack(alignment: .leading, spacing: Space.l) {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        ScreenTitle(title: "항공편 등록")
+                        Text("탑승권을 찍으면 편명을 읽어 오늘 운항편에서 찾아 드려요.")
+                            .font(.text)
+                            .foregroundStyle(Palette.sub)
+                            .lineSpacing(2)
+                    }
+
+                    scanSection
+                    manualSection
+                    resultSection
                 }
-                .padding(16)
+                .padding(.horizontal, Space.screen)
+                .padding(.top, Space.s)
+                .padding(.bottom, Space.l)
+                .animation(.easeOut(duration: 0.2), value: found)
+                .animation(.easeOut(duration: 0.2), value: notFound)
+                .animation(.easeOut(duration: 0.2), value: candidates)
             }
             .background(Palette.background)
             .scrollDismissesKeyboard(.interactively)
@@ -50,186 +62,229 @@ struct RegisterView: View {
                        let picked = UIImage(data: data) {
                         await read(picked)
                     } else {
-                        readMessage = "사진을 불러오지 못했어요."
+                        readFailed = true
                     }
                     photoItem = nil
                 }
             }
             .sheet(item: $ticket) { TicketSheet(flight: $0) }
+            .task {
+                if DebugShot.screen == "register-found" {
+                    flightNumber = "KE017"
+                    candidates = ["KE017", "OZ102"]
+                    await lookup()
+                }
+            }
         }
     }
 
-    // MARK: 1. 탑승권 읽기
+    // MARK: 탑승권 읽기
 
-    private var scanCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("1", "탑승권에서 편명 읽기")
-
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Palette.board)
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .padding(8)
-                        .opacity(isReading ? 0.4 : 1)
-                } else {
-                    VStack(spacing: 8) {
-                        Image(systemName: "text.viewfinder")
-                            .font(.system(size: 38, weight: .light))
-                            .foregroundStyle(Palette.amber)
-                        Text("탑승권이나 e-티켓을 찍으면\n항공편명을 자동으로 읽어요")
-                            .font(.app(13))
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(Palette.sub)
-                    }
-                }
-                if isReading {
-                    VStack(spacing: 8) {
-                        ProgressView().tint(Palette.amber)
-                        Text("글자를 읽는 중…").font(.app(13, weight: .medium)).foregroundStyle(Palette.ink)
-                    }
-                }
-            }
-            .frame(height: 190)
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Palette.tileEdge, style: StrokeStyle(lineWidth: 1, dash: image == nil ? [6, 5] : []))
-            )
-
-            HStack(spacing: 10) {
-                Button { showCamera = true } label: {
-                    actionLabel("촬영하기", "camera.fill", filled: true)
-                }
-                .buttonStyle(.plain)
-                .disabled(!cameraAvailable)
-                .opacity(cameraAvailable ? 1 : 0.4)
-
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    actionLabel("사진에서 고르기", "photo.on.rectangle", filled: false)
-                }
-                .buttonStyle(.plain)
+    private var scanSection: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            if let image {
+                preview(image)
+            } else {
+                dropZone
             }
 
             if !candidates.isEmpty {
-                Text("읽은 편명을 골라 주세요")
-                    .font(.app(12, weight: .medium))
-                    .foregroundStyle(Palette.sub)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(candidates, id: \.self) { candidate in
-                            Button {
-                                flightNumber = candidate
-                                Task { await lookup() }
-                            } label: {
-                                Text(candidate)
-                                    .font(.board(15))
-                                    .foregroundStyle(flightNumber == candidate ? Palette.board : Palette.amber)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 9)
-                                    .background(flightNumber == candidate ? Palette.amber : Palette.tile, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(Palette.amber.opacity(0.5), lineWidth: 1))
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text(candidates.count == 1 ? "편명을 찾았어요" : "편명 후보 \(candidates.count)개를 찾았어요")
+                        .font(.noteStrong)
+                        .foregroundStyle(Palette.sub)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Space.s) {
+                            ForEach(candidates, id: \.self) { candidate in
+                                let selected = normalized == candidate
+                                Button {
+                                    flightNumber = candidate
+                                    Task { await lookup() }
+                                } label: {
+                                    Text(candidate)
+                                        .font(.code(15))
+                                        .foregroundStyle(selected ? Palette.onBrand : Palette.ink)
+                                        .padding(.horizontal, 14)
+                                        .frame(height: 40)
+                                        .background(selected ? Palette.brand : Palette.raised,
+                                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                }
+                                .buttonStyle(PressStyle())
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
+            } else if readFailed {
+                Label("편명을 읽지 못했어요. 글자가 잘 보이게 다시 찍거나 아래에 직접 입력해 주세요.",
+                      systemImage: "exclamationmark.circle")
+                    .font(.note)
+                    .foregroundStyle(Palette.warn)
+                    .lineSpacing(2)
             }
-            if let readMessage {
-                Text(readMessage).font(.app(12)).foregroundStyle(Palette.warn)
-            }
-            Text("사진은 이 기기 안에서만 처리하고, 저장하거나 밖으로 보내지 않아요.")
-                .font(.app(11))
-                .foregroundStyle(Palette.faint)
         }
-        .card()
     }
 
-    // MARK: 2. 직접 입력
+    /// 촬영 전: 무엇을 올리면 되는지와 두 가지 방법
+    private var dropZone: some View {
+        VStack(spacing: Space.l) {
+            VStack(spacing: Space.s) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 32, weight: .regular))
+                    .foregroundStyle(Palette.ink)
+                    .padding(.bottom, Space.xs)
+                Text("탑승권 또는 e-티켓")
+                    .font(.rowTitle)
+                    .foregroundStyle(Palette.ink)
+                Text("사진은 이 기기 안에서만 읽고 저장하지 않아요.")
+                    .font(.note)
+                    .foregroundStyle(Palette.sub)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, Space.s)
 
-    private var manualCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("2", "편명 확인")
-            HStack(spacing: 10) {
-                TextField("예: KE017", text: $flightNumber)
-                    .font(.board(20))
-                    .foregroundStyle(Palette.amber)
+            sourceButtons
+        }
+        .surface(padding: Space.l)
+    }
+
+    /// 사진을 고른 뒤: 미리보기와 분석 상태
+    private func preview(_ image: UIImage) -> some View {
+        VStack(spacing: Space.m) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(height: 180)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .overlay {
+                    if isReading {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+                                .fill(Palette.background.opacity(0.55))
+                            ScanLine()
+                        }
+                    }
+                }
+                .accessibilityLabel("고른 탑승권 사진")
+
+            HStack(spacing: Space.s) {
+                if isReading {
+                    ProgressView().controlSize(.small).tint(Palette.sub)
+                    Text("글자를 읽는 중…")
+                        .font(.note)
+                        .foregroundStyle(Palette.sub)
+                } else {
+                    Image(systemName: candidates.isEmpty ? "exclamationmark.circle" : "checkmark.circle.fill")
+                        .foregroundStyle(candidates.isEmpty ? Palette.warn : Palette.good)
+                    Text(candidates.isEmpty ? "편명을 찾지 못했어요" : "읽기 완료")
+                        .font(.note)
+                        .foregroundStyle(Palette.sub)
+                }
+                Spacer()
+                Button("다시 올리기") { reset() }
+                    .font(.noteStrong)
+                    .foregroundStyle(Palette.ink)
+                    .buttonStyle(PressStyle())
+                    .disabled(isReading)
+            }
+        }
+        .surface()
+    }
+
+    private var sourceButtons: some View {
+        HStack(spacing: 12) {
+            Button { showCamera = true } label: {
+                Label("촬영", systemImage: "camera.fill")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(!cameraAvailable)
+            .accessibilityLabel("카메라로 촬영")
+
+            PhotosPicker(selection: $photoItem, matching: .images) {
+                Label("사진 가져오기", systemImage: "photo")
+            }
+            .buttonStyle(SecondaryButtonStyle())
+        }
+    }
+
+    // MARK: 직접 입력
+
+    private var manualSection: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionHeader("편명 직접 입력")
+            HStack(spacing: 12) {
+                TextField("", text: $flightNumber, prompt: Text("KE017").foregroundStyle(Palette.faint))
+                    .font(.code(20))
+                    .foregroundStyle(Palette.ink)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                     .focused($focused)
                     .onSubmit { Task { await lookup() } }
-                    .padding(.horizontal, 14)
-                    .frame(height: 50)
-                    .background(Palette.board, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, Space.m)
+                    .frame(height: 54)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Palette.tileEdge, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous)
+                            .strokeBorder(focused ? Palette.brand : Color.clear, lineWidth: 1.5)
                     )
+                    .animation(.easeOut(duration: 0.15), value: focused)
+
                 Button {
                     focused = false
                     Task { await lookup() }
                 } label: {
-                    Group {
-                        if isLooking { ProgressView().tint(Palette.board) } else { Text("조회").font(.app(16, weight: .bold)) }
+                    if isLooking {
+                        ProgressView().tint(Palette.onBrand)
+                    } else {
+                        Text("조회")
                     }
-                    .foregroundStyle(Palette.board)
-                    .frame(width: 72, height: 50)
-                    .background(Palette.amber, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PrimaryButtonStyle())
+                .frame(width: 88)
                 .disabled(normalized.isEmpty || isLooking)
-                .opacity(normalized.isEmpty ? 0.4 : 1)
             }
         }
-        .card()
     }
 
-    // MARK: 3. 결과
+    // MARK: 결과
 
     @ViewBuilder
-    private var resultCard: some View {
+    private var resultSection: some View {
         if let found {
-            VStack(alignment: .leading, spacing: 14) {
-                sectionTitle("3", "이 항공편이 맞나요?")
-                Button { ticket = found } label: {
-                    BoardRow(flight: found)
-                        .background(Palette.board, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            let saved = store.isSaved(found)
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionHeader(title: "찾은 항공편") {
+                    if found.isSample { PreviewBadge() }
                 }
-                .buttonStyle(.plain)
-
-                let saved = store.isSaved(found)
-                Button {
-                    store.save(found)
-                    ticket = found
-                } label: {
-                    Label(saved ? "등록된 항공편이에요" : "내 항공편으로 등록",
-                          systemImage: saved ? "checkmark.circle.fill" : "bookmark.fill")
-                        .font(.app(16, weight: .bold))
+                FlightList(flights: [found]) { ticket = $0 }
+                if saved {
+                    Label("내 항공편에 등록했어요", systemImage: "checkmark.circle.fill")
+                        .font(.textStrong)
+                        .foregroundStyle(Palette.good)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .foregroundStyle(saved ? Palette.good : Palette.board)
-                        .background(saved ? Palette.raised : Palette.amber,
-                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .frame(height: 54)
+                } else {
+                    Button {
+                        store.save(found)
+                        ticket = found
+                    } label: {
+                        Label("내 항공편으로 등록", systemImage: "bookmark.fill")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
                 }
-                .buttonStyle(.plain)
-                .disabled(saved)
-                .sensoryFeedback(.success, trigger: saved)
             }
-            .card()
+            .sensoryFeedback(.success, trigger: saved)
+            .transition(.opacity)
         } else if let notFound {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("\(notFound) 편을 찾지 못했어요", systemImage: "exclamationmark.triangle")
-                    .font(.app(15, weight: .bold))
-                    .foregroundStyle(Palette.warn)
-                Text("오늘 인천국제공항을 오가는 여객편만 조회할 수 있어요. 편명을 다시 확인해 주세요.")
-                    .font(.app(13))
-                    .foregroundStyle(Palette.sub)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card()
+            EmptyState(
+                icon: "airplane",
+                title: "\(notFound) 편을 찾지 못했어요",
+                message: "오늘 인천국제공항을 오가는 여객편만 조회할 수 있어요.\n편명을 다시 확인해 주세요."
+            )
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .transition(.opacity)
         }
     }
 
@@ -239,10 +294,16 @@ struct RegisterView: View {
         flightNumber.uppercased().filter { $0.isLetter || $0.isNumber }
     }
 
+    private func reset() {
+        image = nil
+        candidates = []
+        readFailed = false
+    }
+
     private func read(_ picked: UIImage) async {
         image = picked
         isReading = true
-        readMessage = nil
+        readFailed = false
         candidates = []
         found = nil
         notFound = nil
@@ -254,7 +315,7 @@ struct RegisterView: View {
             flightNumber = first
             await lookup()
         } else {
-            readMessage = "편명을 찾지 못했어요. 글자가 잘 보이게 다시 찍거나 아래에 직접 입력해 주세요."
+            readFailed = true
         }
     }
 
@@ -269,30 +330,24 @@ struct RegisterView: View {
         isLooking = false
         if let hit { found = hit } else { notFound = target }
     }
+}
 
-    // MARK: 조각
+/// 글자를 읽는 동안 사진 위를 오르내리는 선
+private struct ScanLine: View {
+    @State private var down = false
 
-    private func sectionTitle(_ number: String, _ title: String) -> some View {
-        HStack(spacing: 8) {
-            Text(number)
-                .font(.board(12))
-                .foregroundStyle(Palette.board)
-                .frame(width: 22, height: 22)
-                .background(Palette.amber, in: Circle())
-            Text(title)
-                .font(.app(16, weight: .bold))
-                .foregroundStyle(Palette.ink)
+    var body: some View {
+        GeometryReader { proxy in
+            Rectangle()
+                .fill(Palette.brand)
+                .frame(height: 2)
+                .padding(.horizontal, Space.m)
+                .offset(y: down ? proxy.size.height - Space.m : Space.m)
+                .onAppear {
+                    withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { down = true }
+                }
         }
-    }
-
-    private func actionLabel(_ title: String, _ icon: String, filled: Bool) -> some View {
-        Label(title, systemImage: icon)
-            .font(.app(15, weight: .bold))
-            .frame(maxWidth: .infinity)
-            .frame(height: 48)
-            .foregroundStyle(filled ? Palette.board : Palette.ink)
-            .background(filled ? Palette.amber : Palette.raised,
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityHidden(true)
     }
 }
 

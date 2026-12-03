@@ -6,7 +6,7 @@ struct AirLogApp: App {
     @State private var store = FlightStore()
     @State private var tab: Int = {
         switch DebugShot.screen {
-        case "register": return 1
+        case "register", "register-found": return 1
         case "my": return 2
         default: return 0
         }
@@ -17,7 +17,7 @@ struct AirLogApp: App {
     init() {
         let bar = UITabBarAppearance()
         bar.configureWithOpaqueBackground()
-        bar.backgroundColor = UIColor(Palette.surface)
+        bar.backgroundColor = UIColor(Palette.background)
         UITabBar.appearance().standardAppearance = bar
         UITabBar.appearance().scrollEdgeAppearance = bar
     }
@@ -37,7 +37,7 @@ struct AirLogApp: App {
             }
             .sheet(item: $debugTicket) { TicketSheet(flight: $0).environment(store) }
             .environment(store)
-            .tint(Palette.amber)
+            .tint(Palette.brand)
             .preferredColorScheme(.dark)
         }
     }
