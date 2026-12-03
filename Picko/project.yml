@@ -45,9 +45,9 @@ targets:
           UIApplicationSupportsMultipleScenes: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.flight.picko
+        PRODUCT_BUNDLE_IDENTIFIER: com.flight.flyon   # 이 저장소의 다른 앱과 같은 FLYON 앱 자리(TestFlight). 전용 앱 레코드를 만들면 바꾼다
         PRODUCT_NAME: Picko
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "10.0"   # 같은 앱 자리를 쓰는 다른 앱(AIRLOG 9.0)보다 높게 → TestFlight 기본 빌드가 Picko
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"

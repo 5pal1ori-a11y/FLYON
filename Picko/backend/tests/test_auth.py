@@ -60,7 +60,7 @@ async def test_apple_login_verifies_token(client):
     security.set_apple_keys_override({"keys": [jwk]})
     try:
         now = int(time.time())
-        claims = {"iss": "https://appleid.apple.com", "aud": "com.flight.picko", "sub": "apple-user-1", "email": "apple@example.com", "iat": now, "exp": now + 300}
+        claims = {"iss": "https://appleid.apple.com", "aud": "com.flight.flyon", "sub": "apple-user-1", "email": "apple@example.com", "iat": now, "exp": now + 300}
         token = jwt.encode(claims, key, algorithm="RS256", headers={"kid": "k1"})
         consent = {"agree_terms": True, "agree_privacy": True, "confirm_age_14": True}
         resp = await client.post(f"{API}/auth/apple", json={"identity_token": token, **consent})

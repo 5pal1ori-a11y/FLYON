@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
 
-    apple_bundle_id: str = "com.flight.picko"
+    apple_bundle_id: str = "com.flight.flyon"
     apple_team_id: str = ""
     apple_key_id: str = ""
     apple_private_key: str = ""
