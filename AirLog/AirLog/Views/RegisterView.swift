@@ -28,7 +28,7 @@ struct RegisterView: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     VStack(alignment: .leading, spacing: Space.s) {
                         ScreenTitle(title: "항공편 등록")
-                        Text("탑승권을 찍으면 편명을 읽어 오늘 운항편에서 찾아 드려요.")
+                        Text("탑승권을 찍으면 편명을 읽어 \(store.airport.name)의 1주일 운항편에서 찾아 드려요.")
                             .font(.text)
                             .foregroundStyle(Palette.sub)
                             .lineSpacing(2)
@@ -281,7 +281,7 @@ struct RegisterView: View {
             EmptyState(
                 icon: "airplane",
                 title: "\(notFound) 편을 찾지 못했어요",
-                message: "오늘 인천국제공항을 오가는 여객편만 조회할 수 있어요.\n편명을 다시 확인해 주세요."
+                message: "\(store.airport.name)의 1주일 여객편에서 찾아요.\n다른 공항 편이면 홈에서 공항을 바꿔 주세요."
             )
             .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .transition(.opacity)

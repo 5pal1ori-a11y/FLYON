@@ -8,8 +8,41 @@ enum Direction: String, Codable, CaseIterable, Identifiable {
     var icon: String { self == .departure ? "airplane.departure" : "airplane.arrival" }
 }
 
-/// 인천국제공항 여객편 한 편. 화면에 필요한 값만 담는다.
+/// 조회할 수 있는 국내 공항
+struct Airport: Identifiable, Hashable {
+    let code: String
+    /// 짧은 이름 (예: 김포)
+    let city: String
+    let name: String
+    var id: String { code }
+
+    static let all: [Airport] = [
+        Airport(code: "ICN", city: "인천", name: "인천국제공항"),
+        Airport(code: "GMP", city: "김포", name: "김포국제공항"),
+        Airport(code: "CJU", city: "제주", name: "제주국제공항"),
+        Airport(code: "PUS", city: "김해", name: "김해국제공항"),
+        Airport(code: "TAE", city: "대구", name: "대구국제공항"),
+        Airport(code: "CJJ", city: "청주", name: "청주국제공항"),
+        Airport(code: "KWJ", city: "광주", name: "광주공항"),
+        Airport(code: "MWX", city: "무안", name: "무안국제공항"),
+        Airport(code: "USN", city: "울산", name: "울산공항"),
+        Airport(code: "RSU", city: "여수", name: "여수공항"),
+        Airport(code: "YNY", city: "양양", name: "양양국제공항"),
+        Airport(code: "KPO", city: "포항경주", name: "포항경주공항"),
+        Airport(code: "HIN", city: "사천", name: "사천공항"),
+        Airport(code: "KUV", city: "군산", name: "군산공항"),
+        Airport(code: "WJU", city: "원주", name: "원주공항"),
+    ]
+
+    static func find(_ code: String) -> Airport {
+        all.first { $0.code == code } ?? all[0]
+    }
+}
+
+/// 여객편 한 편. 화면에 필요한 값만 담는다.
 struct Flight: Identifiable, Codable, Hashable {
+    /// 기준 공항 IATA 코드 (이 공항에서 출발하거나 이 공항에 도착)
+    var airport: String = "ICN"
     var direction: Direction
     /// 편명 (예: KE017)
     var flightId: String
@@ -39,7 +72,7 @@ struct Flight: Identifiable, Codable, Hashable {
     /// 미리보기(가짜) 자료 여부
     var isSample: Bool = false
 
-    var id: String { "\(direction.rawValue)-\(date)-\(flightId)-\(scheduled)" }
+    var id: String { "\(airport)-\(direction.rawValue)-\(date)-\(flightId)-\(scheduled)" }
 
     var scheduledText: String { Self.clock(scheduled) }
     var estimatedText: String { Self.clock(estimated) }
@@ -51,6 +84,12 @@ struct Flight: Identifiable, Codable, Hashable {
         guard date.count == 8 else { return "" }
         let m = date.dropFirst(4).prefix(2), d = date.suffix(2)
         return "\(Int(m) ?? 0)월 \(Int(d) ?? 0)일"
+    }
+
+    /// 요일까지 붙인 날짜 (예: 12월 5일 (금))
+    var longDateText: String {
+        guard let day = FlightAPI.date(fromDay: date) else { return dateText }
+        return FlightAPI.label(day)
     }
 
     var status: FlightStatus { FlightStatus(remark: remark, changed: isTimeChanged) }

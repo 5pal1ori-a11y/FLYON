@@ -20,6 +20,10 @@ targets:
         ITSAppUsesNonExemptEncryption: false   # HTTPS 표준 암호화만 사용
         DataGoKrKey: $(DATA_GO_KR_KEY)
         NSCameraUsageDescription: 탑승권이나 e-티켓을 촬영해 항공편명을 읽어 오는 데 카메라를 사용해요. 사진은 기기 안에서만 처리하고 저장하거나 보내지 않아요.
+        NSAppTransportSecurity:
+          NSExceptionDomains:
+            openapi.airport.co.kr:   # 한국공항공사 운항 정보 API는 http만 제공
+              NSExceptionAllowsInsecureHTTPLoads: true
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:

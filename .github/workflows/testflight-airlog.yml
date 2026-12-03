@@ -102,7 +102,7 @@ jobs:
       - name: Archive
         env:
           # 공공데이터 인증키. 저장소 Secrets에 없으면 빈 값으로 들어가고 앱은 미리보기 자료로 동작한다.
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.AIRLOG_DATA_KEY || secrets.DATA_GO_KR_KEY }}   # AIRLOG 전용 키가 먼저
         run: |
           set -euo pipefail
           xcodebuild archive \

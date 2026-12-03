@@ -130,13 +130,13 @@ struct TicketView: View {
 
             // 구간
             HStack(alignment: .top, spacing: Space.s) {
-                endpoint(code: flight.direction == .departure ? "ICN" : code,
-                         name: flight.direction == .departure ? "인천" : flight.airportName,
+                endpoint(code: flight.direction == .departure ? flight.airport : code,
+                         name: flight.direction == .departure ? home : flight.airportName,
                          alignment: .leading)
                 routeLine
                     .padding(.top, 26)
-                endpoint(code: flight.direction == .departure ? code : "ICN",
-                         name: flight.direction == .departure ? flight.airportName : "인천",
+                endpoint(code: flight.direction == .departure ? code : flight.airport,
+                         name: flight.direction == .departure ? flight.airportName : home,
                          alignment: .trailing)
             }
             .padding(.bottom, Space.l)
@@ -147,7 +147,7 @@ struct TicketView: View {
             // 정보
             Grid(alignment: .leading, horizontalSpacing: Space.m, verticalSpacing: 20) {
                 GridRow {
-                    field("날짜", flight.dateText.isEmpty ? "–" : flight.dateText)
+                    field("날짜", flight.longDateText.isEmpty ? "–" : flight.longDateText)
                     field(flight.direction == .departure ? "출발" : "도착", flight.displayTime,
                           note: flight.isTimeChanged ? "예정 \(flight.scheduledText)" : nil, mono: true)
                     field("항공사", flight.airline.isEmpty ? "–" : flight.airline)
@@ -175,6 +175,7 @@ struct TicketView: View {
     }
 
     private var code: String { flight.airportCode.isEmpty ? "–" : flight.airportCode }
+    private var home: String { Airport.find(flight.airport).city }
 
     private var routeLine: some View {
         HStack(spacing: 6) {

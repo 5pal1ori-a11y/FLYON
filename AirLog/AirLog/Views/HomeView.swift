@@ -15,10 +15,11 @@ struct HomeView: View {
                     VStack(spacing: Space.m) {
                         searchButton
                         DirectionSwitch(selection: $store.direction)
+                        DayStrip(days: store.week, selection: $store.day)
                     }
 
                     VStack(alignment: .leading, spacing: Space.m) {
-                        BoardHeader(direction: store.direction, isPreview: store.isPreview)
+                        BoardHeader(direction: store.direction, airportCode: $store.airportCode, isPreview: store.isPreview)
                         board
                         footer
                     }
@@ -31,7 +32,7 @@ struct HomeView: View {
             .refreshable { await store.refreshBoard() }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .task(id: store.direction) {
+        .task(id: store.boardKey) {
             // 화면이 떠 있는 동안 1분마다 새로 받는다.
             while !Task.isCancelled {
                 await store.refreshBoard()
@@ -90,14 +91,14 @@ struct HomeView: View {
             } else {
                 EmptyState(
                     icon: store.direction.icon,
-                    title: "곧 \(store.direction.title)하는 항공편이 없어요",
+                    title: store.isToday ? "곧 \(store.direction.title)하는 항공편이 없어요" : "이날 \(store.direction.title)편이 없어요",
                     message: "아래로 당기면 새로 불러와요."
                 )
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             }
         } else {
             FlightList(flights: store.board) { selected = $0 }
-                .id(store.direction)
+                .id(store.boardKey)
                 .transition(.opacity)
         }
     }
@@ -105,7 +106,14 @@ struct HomeView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             if let updated = store.updatedAt {
-                Text("\(updated, format: .dateTime.hour().minute()) 기준 · 곧 \(store.direction.title)하는 10편 · 1분마다 갱신")
+                Text(store.isToday
+                     ? "\(updated, format: .dateTime.hour().minute()) 기준 · 곧 \(store.direction.title)하는 10편 · 1분마다 갱신"
+                     : "\(FlightAPI.label(store.day)) \(store.direction.title) 예정 \(store.board.count)편")
+                    .font(.note)
+                    .foregroundStyle(Palette.faint)
+            }
+            if store.weekLoaded < 7 {
+                Text("1주일치 운항편을 불러오는 중 (\(store.weekLoaded)/7)")
                     .font(.note)
                     .foregroundStyle(Palette.faint)
             }
@@ -178,7 +186,7 @@ struct SearchView: View {
             phase = .searching
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            let found = Array(await store.search(trimmed, direction: direction).prefix(40))
+            let found = Array(await store.search(trimmed, direction: direction).prefix(80))
             guard !Task.isCancelled else { return }
             results = found
             phase = .done
@@ -224,7 +232,7 @@ struct SearchView: View {
     private var content: some View {
         if trimmed.isEmpty {
             VStack(alignment: .leading, spacing: Space.m) {
-                Text("이렇게 찾아보세요")
+                Text("\(store.airport.name) · 오늘부터 1주일")
                     .font(.noteStrong)
                     .foregroundStyle(Palette.sub)
                 VStack(spacing: 0) {
@@ -242,7 +250,7 @@ struct SearchView: View {
                 EmptyState(
                     icon: "magnifyingglass",
                     title: "\"\(trimmed)\" 결과가 없어요",
-                    message: "오늘 인천국제공항 \(direction.title) 여객편만 찾을 수 있어요.\n편명이나 철자를 다시 확인해 주세요."
+                    message: "\(store.airport.name)의 1주일 \(direction.title) 여객편에서 찾아요.\n편명이나 철자를 다시 확인해 주세요."
                 )
                 .padding(.top, Space.xl)
             } else {
@@ -251,15 +259,29 @@ struct SearchView: View {
         } else {
             VStack(alignment: .leading, spacing: Space.m) {
                 HStack(spacing: Space.s) {
-                    Text("오늘 \(direction.title) \(results.count)편")
+                    Text("\(store.airport.city) \(direction.title) · 1주일 \(results.count)편")
                         .font(.noteStrong)
                         .foregroundStyle(Palette.sub)
                     if store.isPreview { PreviewBadge() }
                 }
-                FlightList(flights: results) { selected = $0 }
+                ForEach(grouped, id: \.day) { group in
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        Text(group.label)
+                            .font(.textStrong)
+                            .foregroundStyle(Palette.ink)
+                        FlightList(flights: group.flights) { selected = $0 }
+                    }
+                }
             }
             .padding(.top, Space.s)
         }
+    }
+
+    /// 결과를 날짜별로 묶는다.
+    private var grouped: [(day: String, label: String, flights: [Flight])] {
+        Dictionary(grouping: results, by: \.date)
+            .sorted { $0.key < $1.key }
+            .map { (day: $0.key, label: $0.value.first?.longDateText ?? $0.key, flights: $0.value) }
     }
 
     private func hint(_ example: String, _ label: String) -> some View {

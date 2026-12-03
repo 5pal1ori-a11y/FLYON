@@ -71,6 +71,7 @@ jobs:
           shoot 05-my my
           shoot 06-search-empty search-empty
           shoot 07-register-found register-found
+          shoot 08-home-gmp home-gmp
           ls -la shots
 
       - name: Push screenshots to airlog-screenshots branch

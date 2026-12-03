@@ -12,7 +12,7 @@ struct AirLogApp: App {
         }
     }()
     @State private var debugTicket: Flight? = DebugShot.screen == "ticket"
-        ? SampleData.flights(.departure).first : nil
+        ? SampleData.flights(airport: "ICN", .departure, day: Date()).first : nil
 
     init() {
         let bar = UITabBarAppearance()

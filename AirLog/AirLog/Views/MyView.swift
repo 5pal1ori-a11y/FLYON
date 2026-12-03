@@ -158,11 +158,11 @@ struct MyView: View {
         HStack(spacing: Space.m) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: Space.s) {
-                    Text(flight.direction == .departure ? "ICN" : code(flight))
+                    Text(flight.direction == .departure ? flight.airport : code(flight))
                     Image(systemName: "arrow.right")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.faint)
-                    Text(flight.direction == .departure ? code(flight) : "ICN")
+                    Text(flight.direction == .departure ? code(flight) : flight.airport)
                 }
                 .font(.code(17))
                 .foregroundStyle(Palette.ink)
@@ -223,7 +223,7 @@ struct MyView: View {
                 .frame(height: 54)
                 .background(Palette.surface, in: RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous))
                 .onSubmit { Task { await store.refreshBoard() } }
-            Text("공공데이터포털에서 \"인천국제공항공사_여객편 운항현황(다국어)\"를 활용 신청하고 받은 본인 키를 넣어요. 키는 이 기기에만 저장돼요.")
+            Text("공공데이터포털에서 인천국제공항공사 \"여객편 주간 운항 현황\"과 한국공항공사 \"항공기 운항정보\"·\"운항 스케줄\"을 활용 신청하고 받은 본인 키를 넣어요. 키는 이 기기에만 저장돼요.")
                 .font(.note)
                 .foregroundStyle(Palette.sub)
                 .lineSpacing(2)
@@ -246,8 +246,8 @@ struct MyView: View {
             SectionHeader("안내")
                 .padding(.bottom, Space.xs)
             Group {
-                Text("자료 출처: 공공데이터포털 · 인천국제공항공사 여객편 운항현황")
-                Text("AIRLOG는 인천국제공항공사나 항공사와 관계없는 비공식 앱이에요.")
+                Text("자료 출처: 공공데이터포털 · 인천국제공항공사, 한국공항공사 운항 정보")
+                Text("AIRLOG는 인천국제공항공사·한국공항공사·항공사와 관계없는 비공식 앱이에요.")
                 Text("운항 정보는 실제와 다를 수 있어요. 탑승 전에는 공항 전광판과 항공사 안내를 확인하세요.")
                 Text("닉네임, 내 항공편, 인증키는 이 기기에만 저장하고 서버로 보내지 않아요.")
             }

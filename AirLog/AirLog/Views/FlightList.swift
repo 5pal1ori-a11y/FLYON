@@ -99,6 +99,7 @@ struct FlightList: View {
 /// 전광판 머리글: 공항과 현지 시각
 struct BoardHeader: View {
     let direction: Direction
+    @Binding var airportCode: String
     var isPreview = false
 
     var body: some View {
@@ -109,9 +110,25 @@ struct BoardHeader: View {
                     .kerning(1.5)
                     .foregroundStyle(Palette.sub)
                 HStack(spacing: Space.s) {
-                    Text("인천국제공항")
-                        .font(.sectionTitle)
-                        .foregroundStyle(Palette.ink)
+                    Menu {
+                        Picker("공항", selection: $airportCode) {
+                            ForEach(Airport.all) { airport in
+                                Text("\(airport.name) (\(airport.code))").tag(airport.code)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(Airport.find(airportCode).name)
+                                .font(.sectionTitle)
+                                .foregroundStyle(Palette.ink)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Palette.sub)
+                        }
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("공항 고르기, 지금 \(Airport.find(airportCode).name)")
                     if isPreview { PreviewBadge() }
                 }
             }
@@ -161,5 +178,41 @@ struct FlightListPlaceholder: View {
         RoundedRectangle(cornerRadius: 4, style: .continuous)
             .fill(Palette.raised)
             .frame(width: width, height: height)
+    }
+}
+
+/// 오늘부터 7일 중 하루 고르기
+struct DayStrip: View {
+    let days: [Date]
+    @Binding var selection: Date
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+                let selected = FlightAPI.calendar.isDate(day, inSameDayAs: selection)
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { selection = day }
+                } label: {
+                    VStack(spacing: 4) {
+                        Text(index == 0 ? "오늘" : FlightAPI.weekdayLabel(day))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(selected ? Palette.onBrand.opacity(0.7) : Palette.sub)
+                        Text(FlightAPI.dayNumber(day))
+                            .font(.system(size: 17, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(selected ? Palette.onBrand : Palette.ink)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(selected ? Palette.brand : Palette.surface,
+                                in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(FlightAPI.label(day))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .sensoryFeedback(.selection, trigger: selection)
     }
 }
