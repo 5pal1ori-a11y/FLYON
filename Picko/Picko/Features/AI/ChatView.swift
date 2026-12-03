@@ -133,7 +133,7 @@ struct ChatView: View {
                         intro
                     }
                     ForEach(model.entries) { entry in
-                        entryView(entry)
+                        entryView(entry).id(entry.id)
                     }
                     if model.isSending { thinking }
                     Color.clear.frame(height: 1).id(bottomID)
@@ -143,10 +143,17 @@ struct ChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: model.entries.count) { _, _ in
-                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+                withAnimation(.easeOut(duration: 0.25)) {
+                    // 답변이 오면 답변의 첫 줄(이해한 조건)부터 읽을 수 있게 맨 위에 맞춘다
+                    if let last = model.entries.last, case .assistant = last.kind {
+                        proxy.scrollTo(last.id, anchor: .top)
+                    } else {
+                        proxy.scrollTo(bottomID, anchor: .bottom)
+                    }
+                }
             }
-            .onChange(of: model.isSending) { _, _ in
-                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+            .onChange(of: model.isSending) { _, sending in
+                if sending { withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(bottomID, anchor: .bottom) } }
             }
         }
         .screenBackground()
@@ -336,7 +343,11 @@ struct AssistantReplyView: View {
                 .textStyle(.body)
                 .fixedSize(horizontal: false, vertical: true)
 
-            ForEach(result.notices ?? [], id: \.self) { NoticeBanner(text: $0, kind: .warning) }
+            if let notices = result.notices, !notices.isEmpty {
+                // 안내가 여러 개여도 한 덩어리로 조용히 보여 준다. 공급처 장애만 주의 색으로 강조한다.
+                NoticeBanner(text: notices.joined(separator: "\n"),
+                             kind: (result.dataStatus ?? "ok") == "ok" ? .info : .warning)
+            }
 
             if !result.products.isEmpty {
                 VStack(spacing: Theme.Space.sm) {

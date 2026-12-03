@@ -8,6 +8,7 @@ import time
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import catalog, search_service
+from ..errors import josa
 from ..models import UserPreference
 from ..providers.base import DataPolicy, SearchQuery
 from ..schemas import product_out
@@ -34,7 +35,7 @@ def _understanding(intent: Intent) -> str:
     elif intent.budget_min:
         budget = f"{won(intent.budget_min)} 이상 "
     text = f"{budget}{intent.search_keyword}".strip()
-    return f"{head + ' ' if head else ''}{text}을(를) 찾는 것으로 이해했어요."
+    return f"{head + ' ' if head else ''}{josa(text, '을', '를')} 찾는 것으로 이해했어요."
 
 
 def _template_item(s: Scored) -> dict:

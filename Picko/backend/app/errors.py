@@ -40,4 +40,13 @@ def forbidden(message: str = "권한이 없어요.") -> ApiError:
 
 
 def not_found(what: str = "항목") -> ApiError:
-    return ApiError(404, "not_found", f"{what}을(를) 찾을 수 없어요.")
+    return ApiError(404, "not_found", f"{josa(what, '을', '를')} 찾을 수 없어요.")
+
+
+def josa(word: str, with_final: str, without_final: str) -> str:
+    """받침 유무에 맞는 조사를 붙인다. 예: josa("이어폰", "을", "를") → "이어폰을". 한글로 끝나지 않으면 받침 없는 쪽을 쓴다."""
+    last = word.rstrip()[-1:] if word.strip() else ""
+    has_final = bool(last) and "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
+    if last.isdigit():
+        has_final = last in "013678"
+    return f"{word}{with_final if has_final else without_final}"

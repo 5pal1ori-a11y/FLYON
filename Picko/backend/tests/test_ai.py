@@ -73,6 +73,19 @@ async def test_ai_search_respects_budget_and_uses_only_real_results(client):
     assert body["usage"]["remaining"] == body["usage"]["limit"] - 1
 
 
+async def test_affiliate_status_does_not_change_ranking(client, db):
+    query = {"query": "10만 원 이하 무선 이어폰 추천해 줘"}
+    before = (await client.post(f"{API}/ai/search", json=query)).json()
+    provider = await db.scalar(select(Provider).where(Provider.code == "mock"))
+    assert not provider.data_policy.get("affiliate")
+    provider.data_policy = {**provider.data_policy, "affiliate": True}
+    await db.commit()
+    after = (await client.post(f"{API}/ai/search", json=query)).json()
+    assert any(o["is_affiliate"] for i in after["products"] for o in i["product"]["offers"])  # 제휴로 바뀐 것은 맞다
+    ranking = lambda body: [(i["product"]["id"], i["score"], i["breakdown"]) for i in body["products"]]  # noqa: E731
+    assert ranking(before) == ranking(after) and before["products"]  # 순위·점수는 그대로
+
+
 async def test_vague_request_asks_instead_of_guessing(client):
     body = (await client.post(f"{API}/ai/search", json={"query": "부모님 선물 추천해 줘"})).json()
     assert body["clarifying_question"] and body["products"] == []

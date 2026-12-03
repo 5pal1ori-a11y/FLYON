@@ -56,8 +56,18 @@ struct ProductDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.lg) {
-                ProductImage(url: product.imageURL, cornerRadius: Theme.Radius.lg)
-                    .frame(maxWidth: .infinity)
+                if product.imageURL != nil {
+                    ProductImage(url: product.imageURL, cornerRadius: Theme.Radius.lg)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    // 공급처가 이미지를 제공하지 않거나 표시를 허용하지 않는 상품: 큰 빈 칸 대신 낮은 자리 표시
+                    HStack(spacing: Theme.Space.xs) {
+                        Image(systemName: "photo").foregroundStyle(Theme.Palette.inkTertiary)
+                        Text("판매처가 제공한 이미지가 없어요").textStyle(.callout, color: Theme.Palette.inkTertiary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 96)
+                    .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
+                }
                 summary
                 if product.isMock {
                     NoticeBanner(text: "개발용 샘플 상품이에요. 실제 상품·가격이 아니며 구매할 수 없어요.", kind: .warning)
