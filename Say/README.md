@@ -21,7 +21,7 @@ AI와 대화하듯 영어 말하기를 연습하는 앱. iOS 17+, SwiftUI. "Spea
 ## 빌드 · 배포
 
 - 푸시하면 `SAY! build check` 가 컴파일과 AI 서버 응답을 확인한다.
-- TestFlight: Actions 탭 > `SAY! TestFlight` > Run workflow (FLYON 앱 자리, 버전 6.0, 빌드 번호 70000+)
+- TestFlight: Actions 탭 > `SAY! TestFlight` > Run workflow (FLYON 앱 자리, 버전 8.0, 빌드 번호 70000+)
 - 서버 배포: `cd server && npx wrangler deploy` (계정에 Workers AI 가 켜져 있어야 한다)
 
 ## 기능

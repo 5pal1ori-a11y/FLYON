@@ -36,7 +36,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flight.flyon
         PRODUCT_NAME: Say
-        MARKETING_VERSION: "6.0"   # 같은 FLYON 앱 자리를 쓰는 다른 앱(최대 5.0)보다 높게 → TestFlight 기본 빌드가 SAY!
+        MARKETING_VERSION: "8.0"   # 같은 FLYON 앱 자리를 쓰는 다른 앱(AONE 7.0)보다 높게 → TestFlight 기본 빌드가 SAY!
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
