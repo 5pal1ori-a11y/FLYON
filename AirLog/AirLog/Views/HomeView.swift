@@ -2,7 +2,7 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(FlightStore.self) private var store
-    @State private var showSearch = false
+    @State private var showSearch = DebugShot.screen == "search"
     @State private var selected: Flight?
 
     var body: some View {
@@ -117,7 +117,7 @@ struct HomeView: View {
 struct SearchView: View {
     @Environment(FlightStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
+    @State private var query = DebugShot.screen == "search" ? "KE" : ""
     @State private var direction: Direction = .departure
     @State private var results: [Flight] = []
     @State private var searched = false
@@ -188,7 +188,9 @@ struct SearchView: View {
                     Button("닫기") { dismiss() }
                 }
             }
-            .onAppear { focused = true }
+            .onAppear {
+                if query.isEmpty { focused = true } else { Task { await run() } }
+            }
             .onChange(of: direction) { Task { await run() } }
             .sheet(item: $selected) { TicketSheet(flight: $0) }
         }

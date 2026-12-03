@@ -40,6 +40,11 @@ final class FlightStore {
            let list = try? JSONDecoder().decode([Flight].self, from: data) {
             saved = list
         }
+        if DebugShot.screen == "my" {
+            // 스크린샷용 예시. 저장하지 않는다.
+            nickname = "에어로거"
+            saved = Array(SampleData.flights(.departure).prefix(4))
+        }
     }
 
     /// 설정에서 넣은 키가 먼저, 없으면 빌드에 포함된 키
