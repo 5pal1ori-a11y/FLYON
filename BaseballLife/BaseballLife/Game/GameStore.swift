@@ -11,6 +11,20 @@ struct TrainingResult: Identifiable {
     let kind: Kind
 }
 
+struct StatItem: Identifiable {
+    let name: String
+    let value: String
+    var id: String { name }
+}
+
+/// 한 분기가 끝난 시점의 누적 기록
+struct QuarterStat: Identifiable {
+    let index: Int            // 1...4
+    let form: Int             // -1 부진, 0 무난, 1 상승세
+    let items: [StatItem]
+    var id: Int { index }
+}
+
 struct SeasonResult: Identifiable {
     let id = UUID()
     var playerName: String
@@ -18,6 +32,7 @@ struct SeasonResult: Identifiable {
     var league: League
     var grade: Grade
     var statLine: String
+    var quarters: [QuarterStat] = []
     var awards: [String] = []
     var movement: String = ""
     var movedUp: Bool? = nil          // true 승격, false 강등, nil 유지
@@ -116,17 +131,17 @@ final class GameStore {
         ]
         s.players = [
             ace,
-            make("강태양", .outfielder, .a, 28, .major, "LA 선셋츠", 86, 1520000, 12, 7),
-            make("윤새벽", .closer, .b, 21, .futures, "부산 웨이브즈", 50, 3600, 0, 41),
-            make("박하람", .infielder, .c, 17, .highSchool, "미르고", 29, 0, 12, 3),
+            make("강준혁", .outfielder, .a, 28, .major, "LA 선셋츠", 86, 1520000, 12, 7),
+            make("윤시우", .closer, .b, 21, .futures, "부산 웨이브즈", 50, 3600, 0, 41),
+            make("박지호", .infielder, .c, 17, .highSchool, "미르고", 29, 0, 12, 3),
         ]
         s.coaches = [OwnedCoach(id: "s1", level: 2, copies: 2), OwnedCoach(id: "a3"), OwnedCoach(id: "a1", level: 3, copies: 3),
                      OwnedCoach(id: "b3"), OwnedCoach(id: "c1"), OwnedCoach(id: "d4"), OwnedCoach(id: "e2")]
         s.equipped = ["s1", "a3", "a1"]
         s.legends = [
-            Legend(name: "최한결", position: .catcher, careerGrade: .a, peakOverall: 88, bestLeague: .major, seasons: 21,
+            Legend(name: "최성민", position: .catcher, careerGrade: .a, peakOverall: 88, bestLeague: .major, seasons: 21,
                    earnings: 9_800_000, mvp: 1, allStar: 6, retiredAge: 38, summary: "38세에 스스로 은퇴를 선언했다."),
-            Legend(name: "이산", position: .reliever, careerGrade: .c, peakOverall: 66, bestLeague: .kbo, seasons: 12,
+            Legend(name: "이동욱", position: .reliever, careerGrade: .c, peakOverall: 66, bestLeague: .kbo, seasons: 12,
                    earnings: 310_000, mvp: 0, allStar: 0, retiredAge: 31, summary: "퓨처스리그에서 방출 통보를 받고 유니폼을 벗었다."),
         ]
         s.prospects = (0..<3).map { _ in Self.makeProspect() }
@@ -136,7 +151,7 @@ final class GameStore {
         case "scout": tab = .scout
         case "coach", "pull": tab = .coach
         case "hall": tab = .hall
-        case "career", "season": activeCareer = PlayerRef(id: ace.id)
+        case "career", "season", "quarter": activeCareer = PlayerRef(id: ace.id)
         default: tab = .home
         }
     }
@@ -360,35 +375,102 @@ final class GameStore {
 
     // MARK: 시즌 진행
 
-    private func statLine(for p: Player, t: Double) -> String {
-        func r(_ v: Double) -> Int { Int(v.rounded()) }
-        let jitter = Double.random(in: -0.04...0.04)
-        let tt = max(0, min(1, t + jitter))
-        switch p.position {
-        case .starter:
-            let wins = r(4 + tt * 14)
-            let losses = r(13 - tt * 9)
-            let era = 5.9 - tt * 3.7
-            let k = r(60 + tt * 110 + Double(p.skill(.power)) * 0.6)
-            return "\(wins)승 \(losses)패 · ERA \(String(format: "%.2f", era)) · \(k)탈삼진"
-        case .reliever:
-            let holds = r(5 + tt * 25)
-            let era = 5.6 - tt * 3.8
-            let k = r(30 + tt * 50 + Double(p.skill(.power)) * 0.3)
-            return "\(holds)홀드 · ERA \(String(format: "%.2f", era)) · \(k)탈삼진"
-        case .closer:
-            let saves = r(8 + tt * 34)
-            let era = 5.2 - tt * 3.9
-            let k = r(30 + tt * 45 + Double(p.skill(.power)) * 0.35)
-            return "\(saves)세이브 · ERA \(String(format: "%.2f", era)) · \(k)탈삼진"
-        case .catcher, .infielder, .outfielder:
-            let avg = 0.205 + tt * 0.125 + Double(p.skill(.accuracy)) * 0.0003
-            let hr = r(Double(p.skill(.power)) / 100.0 * 46 * (0.35 + tt * 0.75))
-            let rbi = r(Double(hr) * 2.2 + 18 + tt * 35)
-            let sb = r(Double(p.skill(.physical)) / 100.0 * 42 * (0.3 + tt * 0.7))
-            let avgText = String(format: ".%03d", min(450, Int((avg * 1000).rounded())))
-            return "타율 \(avgText) · \(hr)홈런 · \(rbi)타점 · \(sb)도루"
+    private static func gamesPerQuarter(_ league: League) -> Int {
+        switch league {
+        case .highSchool: return 8
+        case .futures: return 25
+        case .kbo: return 36
+        case .singleA: return 33
+        case .doubleA: return 34
+        case .tripleA: return 36
+        case .major: return 40
         }
+    }
+
+    private static func rate3(_ v: Double) -> String {
+        let s = String(format: "%.3f", max(0, v))
+        return s.hasPrefix("0") ? String(s.dropFirst()) : s
+    }
+
+    /// 시즌을 4분기로 나눠 누적 기록을 만든다. t(0~1)가 높을수록 좋은 성적.
+    private func simulateSeason(for p: Player, league: League, t: Double) -> (quarters: [QuarterStat], line: String) {
+        func r(_ v: Double) -> Int { Int(v.rounded()) }
+        let gq = Self.gamesPerQuarter(league)
+        let acc = Double(p.skill(.accuracy)), pow = Double(p.skill(.power))
+        let tech = Double(p.skill(.technique)), phys = Double(p.skill(.physical))
+        var quarters: [QuarterStat] = []
+        var line = ""
+
+        if p.role == .hitter {
+            var g = 0, ab = 0, h = 0, hr = 0, bb = 0, d2 = 0, rbi = 0, sb = 0
+            for q in 1...4 {
+                let swing = Double.random(in: -0.16...0.16)
+                let tq = max(-0.1, min(1.15, t + swing))
+                let abq = r(Double(gq) * Double.random(in: 3.5...3.9))
+                let hq = r(Double(abq) * (0.200 + tq * 0.125 + acc * 0.0003))
+                let hrq = min(hq, max(0, r(pow / 100.0 * 46 * (0.35 + tq * 0.75) * Double(gq) / 144.0)))
+                let bbq = max(0, r(Double(abq) * (0.05 + tech / 100.0 * 0.08 + tq * 0.03)))
+                g += gq; ab += abq; h += hq; hr += hrq; bb += bbq
+                d2 += r(Double(hq - hrq) * 0.22)
+                rbi += max(0, r(Double(hrq) * 2.2 + Double(gq) * (0.12 + tq * 0.25)))
+                sb += max(0, r(phys / 100.0 * 42 * (0.3 + tq * 0.7) * Double(gq) / 144.0))
+                let avg = Double(h) / Double(max(ab, 1))
+                let obp = Double(h + bb) / Double(max(ab + bb, 1))
+                let slg = Double(h + d2 + 3 * hr) / Double(max(ab, 1))
+                quarters.append(QuarterStat(index: q, form: swing > 0.07 ? 1 : (swing < -0.07 ? -1 : 0), items: [
+                    StatItem(name: "타율", value: Self.rate3(avg)),
+                    StatItem(name: "홈런", value: "\(hr)"),
+                    StatItem(name: "타점", value: "\(rbi)"),
+                    StatItem(name: "출루율", value: Self.rate3(obp)),
+                    StatItem(name: "장타율", value: Self.rate3(slg)),
+                    StatItem(name: "OPS", value: Self.rate3(obp + slg)),
+                    StatItem(name: "안타", value: "\(h)"),
+                    StatItem(name: "도루", value: "\(sb)"),
+                    StatItem(name: "경기", value: "\(g)"),
+                ]))
+                line = "타율 \(Self.rate3(avg)) · \(hr)홈런 · \(rbi)타점 · OPS \(Self.rate3(obp + slg))"
+            }
+        } else {
+            let isStarter = p.position == .starter
+            let eraBase = isStarter ? 5.9 : (p.position == .closer ? 5.2 : 5.6)
+            var g = 0, w = 0, l = 0, sv = 0, k = 0
+            var ip = 0.0, er = 0.0, runners = 0.0
+            for q in 1...4 {
+                let swing = Double.random(in: -0.16...0.16)
+                let tq = max(-0.1, min(1.15, t + swing))
+                let apps = isStarter ? max(2, gq / 5) : max(3, r(Double(gq) * 0.42))
+                let ipq = isStarter ? Double(apps) * (4.3 + tq * 2.4) : Double(apps) * 1.05
+                let eraq = max(0.9, eraBase - tq * 3.75 + Double.random(in: -0.3...0.3))
+                g += apps; ip += ipq; er += ipq * eraq / 9.0
+                runners += ipq * max(0.8, 1.75 - tq * 0.75)
+                k += max(0, r(ipq * (4.5 + tq * 3.5 + pow * 0.03) / 9.0))
+                if isStarter {
+                    w += max(0, r(Double(apps) * (0.18 + tq * 0.5)))
+                    l += max(0, r(Double(apps) * (0.52 - tq * 0.38)))
+                } else {
+                    sv += max(0, r(Double(apps) * (p.position == .closer ? 0.2 + tq * 0.6 : 0.1 + tq * 0.55)))
+                }
+                let era = String(format: "%.2f", er * 9.0 / max(ip, 1))
+                let whip = String(format: "%.2f", runners / max(ip, 1))
+                var items: [StatItem] = []
+                if isStarter {
+                    items.append(StatItem(name: "승", value: "\(w)"))
+                    items.append(StatItem(name: "패", value: "\(l)"))
+                    line = "\(w)승 \(l)패 · ERA \(era) · \(k)탈삼진"
+                } else {
+                    let label = p.position == .closer ? "세이브" : "홀드"
+                    items.append(StatItem(name: label, value: "\(sv)"))
+                    line = "\(sv)\(label) · ERA \(era) · \(k)탈삼진"
+                }
+                items.append(StatItem(name: "평균자책", value: era))
+                items.append(StatItem(name: "탈삼진", value: "\(k)"))
+                items.append(StatItem(name: "이닝", value: "\(r(ip))"))
+                items.append(StatItem(name: "WHIP", value: whip))
+                items.append(StatItem(name: isStarter ? "선발" : "등판", value: "\(g)"))
+                quarters.append(QuarterStat(index: q, form: swing > 0.07 ? 1 : (swing < -0.07 ? -1 : 0), items: items))
+            }
+        }
+        return (quarters, line)
     }
 
     private static func grade(forDiff diff: Int) -> Grade {
@@ -458,10 +540,12 @@ final class GameStore {
         let diff = ovr - league.requirement + Int.random(in: -9...9) + b.season + mentalAdj
         let grade = Self.grade(forDiff: diff)
         let t = Double(diff + 16) / 34.0
-        let line = statLine(for: p, t: t)
+        let sim = simulateSeason(for: p, league: league, t: t)
+        let line = sim.line
 
         var result = SeasonResult(playerName: p.name, age: p.age, league: league, grade: grade,
                                   statLine: line, newLeague: league)
+        result.quarters = sim.quarters
 
         // 수상
         if league.isTop {

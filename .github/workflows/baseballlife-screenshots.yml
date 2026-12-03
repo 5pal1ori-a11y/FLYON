@@ -74,6 +74,7 @@ jobs:
           shoot 04-coach coach
           shoot 05-pull pull
           shoot 06-career career
+          shoot 07-quarter quarter
           shoot 07-season season
           shoot 08-hall hall
           ls -la shots

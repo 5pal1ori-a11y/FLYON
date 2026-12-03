@@ -69,7 +69,7 @@ struct HallView: View {
                 }
                 .font(Theme.body(12, .bold)).foregroundStyle(Theme.gold)
                 if l.mvp > 0 || l.allStar > 0 {
-                    Text("🏆 MVP \(l.mvp)회 · 🌟 올스타 \(l.allStar)회").font(Theme.body(12, .bold))
+                    Text(awardText(mvp: l.mvp, allStar: l.allStar)).font(Theme.body(12, .bold))
                 }
             }
         }

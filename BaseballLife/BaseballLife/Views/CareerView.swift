@@ -1,5 +1,12 @@
 import SwiftUI
 
+func awardText(mvp: Int, allStar: Int) -> String {
+    var parts: [String] = []
+    if mvp > 0 { parts.append("🏆 MVP \(mvp)회") }
+    if allStar > 0 { parts.append("🌟 올스타 \(allStar)회") }
+    return parts.joined(separator: " · ")
+}
+
 private enum CareerSheet: Identifiable {
     case season(SeasonResult)
     case farewell(Legend)
@@ -37,8 +44,8 @@ struct CareerView: View {
         .foregroundStyle(.white)
         .onAppear {
             #if DEBUG
-            if store.demoScreen == "season" {
-                store.demoScreen = nil
+            if store.demoScreen == "season" || store.demoScreen == "quarter" {
+                store.demoScreen = store.demoScreen == "quarter" ? "hold" : nil
                 startSeason()
             }
             #endif
@@ -154,7 +161,7 @@ struct CareerView: View {
                 infoPill("통산 수입", Money.text(p.careerEarnings), Color(red: 0.5, green: 0.9, blue: 0.65))
             }
             if p.mvp > 0 || p.allStar > 0 {
-                Text("🏆 MVP \(p.mvp)회 · 🌟 올스타 \(p.allStar)회")
+                Text(awardText(mvp: p.mvp, allStar: p.allStar))
                     .font(Theme.body(12, .bold))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -357,86 +364,61 @@ struct CareerView: View {
     }
 }
 
-// MARK: - 시즌 결산
+// MARK: - 시즌 진행 + 결산
 
 struct SeasonResultView: View {
     let result: SeasonResult
     let playerID: UUID
     @Environment(GameStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var shown = false
+    @State private var quarter = 0          // 끝난 분기 수 (0...4)
+    @State private var progress = 0.0       // 시즌 진행률 (0...1)
+    @State private var shown = false        // 최종 등급 공개
+
+    private var finished: Bool { quarter >= 4 || result.quarters.isEmpty }
+
+    private var currentItems: [StatItem] {
+        if quarter > 0, quarter <= result.quarters.count { return result.quarters[quarter - 1].items }
+        return (result.quarters.first?.items ?? []).map { StatItem(name: $0.name, value: "-") }
+    }
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [result.grade.color.opacity(0.35), Theme.bgTop, Theme.bgTop], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [(finished ? result.grade.color : result.league.color).opacity(0.35), Theme.bgTop, Theme.bgTop],
+                           startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 16) {
                     VStack(spacing: 6) {
-                        Text("\(result.playerName) · \(result.age)세 시즌 결산").font(Theme.body(15, .bold)).foregroundStyle(Theme.sub)
+                        Text("\(result.playerName) · \(result.age)세 시즌").font(Theme.body(15, .bold)).foregroundStyle(Theme.sub)
                         LeagueTag(league: result.league)
                     }
                     .padding(.top, 28)
 
-                    Text(result.grade.label)
-                        .font(.system(size: 130, weight: .black, design: .rounded))
-                        .foregroundStyle(LinearGradient(colors: [.white, result.grade.color], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: result.grade.color.opacity(0.7), radius: 24)
-                        .scaleEffect(shown ? 1 : 0.2)
-                        .opacity(shown ? 1 : 0)
-
-                    Text(result.statLine).font(Theme.body(16, .heavy)).multilineTextAlignment(.center)
-
-                    if !result.awards.isEmpty {
-                        Text(result.awards.joined(separator: "   "))
-                            .font(Theme.body(15, .heavy)).foregroundStyle(Theme.gold)
-                    }
-
-                    Card {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: result.movedUp == true ? "arrow.up.circle.fill"
-                                      : (result.movedUp == false ? "arrow.down.circle.fill" : "equal.circle.fill"))
-                                    .foregroundStyle(result.movedUp == true ? Color(red: 0.4, green: 0.9, blue: 0.6)
-                                                     : (result.movedUp == false ? Color(red: 1, green: 0.5, blue: 0.5) : Theme.sub))
-                                Text(result.movement).font(Theme.body(14, .bold))
-                            }
-                            if result.signingBonus > 0 {
-                                line("계약금", Money.text(result.signingBonus))
-                            }
-                            if result.retired == nil {
-                                line("다음 시즌 연봉", Money.text(result.nextSalary))
-                            }
-                            line("획득 스타", "⭐️ +\(result.stars)")
-                            if let e = result.event {
-                                Text("📰 \(e)").font(Theme.body(13)).foregroundStyle(Color.white.opacity(0.9))
-                            }
-                            if let a = result.agingNote {
-                                Text("⏳ \(a)").font(Theme.body(13)).foregroundStyle(Color(red: 1, green: 0.7, blue: 0.5))
-                            }
+                    if finished {
+                        Text(result.grade.label)
+                            .font(.system(size: 120, weight: .black, design: .rounded))
+                            .foregroundStyle(LinearGradient(colors: [.white, result.grade.color], startPoint: .top, endPoint: .bottom))
+                            .shadow(color: result.grade.color.opacity(0.7), radius: 24)
+                            .scaleEffect(shown ? 1 : 0.2)
+                            .opacity(shown ? 1 : 0)
+                        if !result.awards.isEmpty {
+                            Text(result.awards.joined(separator: "   "))
+                                .font(Theme.body(15, .heavy)).foregroundStyle(Theme.gold)
                         }
-                    }
-
-                    if let legend = result.retired {
-                        LegendSummary(legend: legend)
-                        Button("명예의 전당으로") { dismiss() }.buttonStyle(PrimaryButtonStyle())
-                    } else if let offer = result.offer {
-                        Card {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("✈️ 미국 진출 제안").font(Theme.body(16, .heavy))
-                                Text("\(offer.name)에서 시작해 메이저리그에 도전할 수 있습니다. 처음엔 연봉이 줄지만 빅리그에 오르면 수십 배가 됩니다.")
-                                    .font(Theme.body(13)).foregroundStyle(Theme.sub)
-                            }
-                        }
-                        Button("미국 도전! (\(offer.name))") {
-                            store.acceptOffer(playerID, league: offer)
-                            dismiss()
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        Button("KBO리그에 남는다") { dismiss() }
-                            .buttonStyle(PrimaryButtonStyle(color: Color(red: 0.6, green: 0.7, blue: 0.85)))
                     } else {
-                        Button("다음 시즌으로") { dismiss() }.buttonStyle(PrimaryButtonStyle())
+                        progressCard
+                    }
+
+                    statsCard
+
+                    if finished {
+                        summary
+                    } else {
+                        Button("결과 바로 보기") { finish() }
+                            .font(Theme.body(13, .bold))
+                            .foregroundStyle(Theme.sub)
+                            .padding(.top, 4)
                     }
                 }
                 .padding(.horizontal, 22)
@@ -445,10 +427,178 @@ struct SeasonResultView: View {
             .scrollIndicators(.hidden)
         }
         .foregroundStyle(.white)
-        .onAppear {
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.55).delay(0.15)) { shown = true }
-        }
+        .task { await run() }
+        .sensoryFeedback(.impact, trigger: quarter)
         .sensoryFeedback(.success, trigger: shown)
+    }
+
+    private func run() async {
+        if result.quarters.isEmpty { finish(); return }
+        for q in 1...4 {
+            if quarter >= 4 { return }
+            withAnimation(.linear(duration: 1.25)) { progress = Double(q) / 4.0 }
+            try? await Task.sleep(nanoseconds: 1_350_000_000)
+            if quarter >= 4 { return }
+            #if DEBUG
+            if store.demoScreen == "hold", q == 3 { return }
+            #endif
+            if q < 4 {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { quarter = q }
+            }
+        }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        finish()
+    }
+
+    private func finish() {
+        guard !shown else { return }
+        progress = 1
+        quarter = 4
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.55).delay(0.1)) { shown = true }
+    }
+
+    // MARK: 진행률
+
+    private var progressCard: some View {
+        VStack(spacing: 12) {
+            Text(quarter == 0 ? "⚾️ 개막! 1분기 진행 중…" : "⚾️ \(quarter + 1)분기 진행 중…")
+                .font(Theme.title(20))
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12))
+                    Capsule()
+                        .fill(LinearGradient(colors: [result.league.color.opacity(0.7), Theme.gold], startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(14, geo.size.width * progress))
+                    HStack(spacing: 0) {
+                        ForEach(1..<4, id: \.self) { _ in
+                            Spacer()
+                            Rectangle().fill(Color.black.opacity(0.35)).frame(width: 2)
+                        }
+                        Spacer()
+                    }
+                }
+            }
+            .frame(height: 14)
+            HStack(spacing: 0) {
+                ForEach(1...4, id: \.self) { q in
+                    Text("\(q)분기")
+                        .font(Theme.body(11, quarter + 1 == q ? .heavy : .medium))
+                        .foregroundStyle(quarter >= q ? Theme.gold : (quarter + 1 == q ? Color.white : Theme.sub))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            Text("시즌 진행률 \(Int((progress * 100).rounded()))%")
+                .font(Theme.body(12, .bold)).foregroundStyle(Theme.sub).monospacedDigit()
+        }
+        .padding(16)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.cardStroke, lineWidth: 1))
+    }
+
+    // MARK: 누적 기록
+
+    private var statsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(finished ? "시즌 최종 기록" : (quarter == 0 ? "현재 기록" : "\(quarter)분기까지 기록"))
+                    .font(Theme.title(16))
+                Spacer()
+                if quarter > 0, quarter <= result.quarters.count {
+                    formChip(result.quarters[quarter - 1].form)
+                }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(currentItems) { item in
+                    VStack(spacing: 3) {
+                        Text(item.value)
+                            .font(Theme.body(19, .heavy)).monospacedDigit()
+                            .contentTransition(.numericText())
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        Text(item.name).font(Theme.body(11)).foregroundStyle(Theme.sub)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+            if quarter > 0 {
+                HStack(spacing: 6) {
+                    ForEach(result.quarters.prefix(quarter)) { q in
+                        VStack(spacing: 2) {
+                            Text("\(q.index)분기").font(Theme.body(10)).foregroundStyle(Theme.sub)
+                            Text(q.form > 0 ? "🔥" : (q.form < 0 ? "🥶" : "🙂")).font(.system(size: 16))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.cardStroke, lineWidth: 1))
+    }
+
+    private func formChip(_ form: Int) -> some View {
+        let color = form > 0 ? Color(red: 1.0, green: 0.55, blue: 0.35) : (form < 0 ? Color(red: 0.5, green: 0.75, blue: 1.0) : Theme.sub)
+        return Text(form > 0 ? "🔥 상승세" : (form < 0 ? "🥶 부진" : "🙂 무난"))
+            .font(Theme.body(11, .heavy))
+            .foregroundStyle(color)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(color.opacity(0.15), in: Capsule())
+    }
+
+    // MARK: 결산
+
+    @ViewBuilder
+    private var summary: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: result.movedUp == true ? "arrow.up.circle.fill"
+                          : (result.movedUp == false ? "arrow.down.circle.fill" : "equal.circle.fill"))
+                        .foregroundStyle(result.movedUp == true ? Color(red: 0.4, green: 0.9, blue: 0.6)
+                                         : (result.movedUp == false ? Color(red: 1, green: 0.5, blue: 0.5) : Theme.sub))
+                    Text(result.movement).font(Theme.body(14, .bold))
+                }
+                if result.signingBonus > 0 {
+                    line("계약금", Money.text(result.signingBonus))
+                }
+                if result.retired == nil {
+                    line("다음 시즌 연봉", Money.text(result.nextSalary))
+                }
+                line("획득 스타", "⭐️ +\(result.stars)")
+                if let e = result.event {
+                    Text("📰 \(e)").font(Theme.body(13)).foregroundStyle(Color.white.opacity(0.9))
+                }
+                if let a = result.agingNote {
+                    Text("⏳ \(a)").font(Theme.body(13)).foregroundStyle(Color(red: 1, green: 0.7, blue: 0.5))
+                }
+            }
+        }
+
+        if let legend = result.retired {
+            LegendSummary(legend: legend)
+            Button("명예의 전당으로") { dismiss() }.buttonStyle(PrimaryButtonStyle())
+        } else if let offer = result.offer {
+            Card {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("✈️ 미국 진출 제안").font(Theme.body(16, .heavy))
+                    Text("\(offer.name)에서 시작해 메이저리그에 도전할 수 있습니다. 처음엔 연봉이 줄지만 빅리그에 오르면 수십 배가 됩니다.")
+                        .font(Theme.body(13)).foregroundStyle(Theme.sub)
+                }
+            }
+            Button("미국 도전! (\(offer.name))") {
+                store.acceptOffer(playerID, league: offer)
+                dismiss()
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            Button("KBO리그에 남는다") { dismiss() }
+                .buttonStyle(PrimaryButtonStyle(color: Color(red: 0.6, green: 0.7, blue: 0.85)))
+        } else {
+            Button("다음 시즌으로") { dismiss() }.buttonStyle(PrimaryButtonStyle())
+        }
     }
 
     private func line(_ title: String, _ value: String) -> some View {
@@ -473,7 +623,7 @@ struct LegendSummary: View {
                     .font(Theme.body(12)).foregroundStyle(Theme.sub)
                 Text("통산 수입 \(Money.text(legend.earnings))").font(Theme.body(14, .heavy)).foregroundStyle(Theme.gold)
                 if legend.mvp > 0 || legend.allStar > 0 {
-                    Text("🏆 MVP \(legend.mvp)회 · 🌟 올스타 \(legend.allStar)회").font(Theme.body(13, .bold))
+                    Text(awardText(mvp: legend.mvp, allStar: legend.allStar)).font(Theme.body(13, .bold))
                 }
                 Text("은퇴 보너스 ⭐️ +\(legend.careerGrade.points * 30)").font(Theme.body(13, .heavy))
             }

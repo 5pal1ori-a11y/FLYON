@@ -27,45 +27,60 @@ enum GameData {
     // MARK: 선수 이름
 
     static let familyNames = ["김", "이", "박", "최", "정", "강", "조", "윤", "장", "임", "한", "오", "서", "신", "권", "황", "안", "송", "류", "홍"]
-    static let givenNames = ["도윤", "하준", "시우", "건우", "태양", "한결", "산", "이든", "로운", "바다", "하람", "새벽", "찬", "율", "단우", "강산", "마루", "우람", "한별", "보람", "다온", "라온", "솔", "가람", "누리", "슬찬", "힘찬", "빛찬", "아람", "겨레"]
+    static let givenNames = ["민준", "서준", "도윤", "예준", "시우", "하준", "주원", "지호", "지후", "준우", "준서", "현우", "우진", "지훈", "선우",
+                             "서진", "민재", "현준", "연우", "유준", "정우", "승우", "승현", "시윤", "준혁", "은우", "지환", "승민", "유찬", "윤우",
+                             "민성", "준영", "시후", "진우", "수현", "재윤", "시현", "동현", "태윤", "민규", "재원", "한결", "성민", "재현", "태민",
+                             "상현", "영민", "동욱", "성훈", "재훈", "경민", "태현", "도현", "건희", "민혁", "성준", "우성", "정민", "기현", "세훈"]
+
+    /// 우연히 실존 유명 선수와 같은 이름이 만들어지면 다시 뽑는다
+    private static let reservedNames: Set<String> = [
+        "이정후", "김하성", "류현진", "김광현", "양현종", "박병호", "이승엽", "추신수", "이대호", "김현수", "강백호", "박찬호",
+        "오승환", "김도영", "문동주", "안우진", "이의리", "구자욱", "박민우", "김혜성", "고우석", "노시환", "양의지", "강민호",
+        "나성범", "박건우", "손아섭", "김재환", "원태인", "최지만", "배지환", "박효준", "김민재", "이재현", "김재윤", "박세웅",
+        "김성민", "이재원", "김민성", "오지환", "김지환", "박동현", "김태현", "이승현", "이승민", "김현준", "박준영", "김재현",
+    ]
 
     static func randomName() -> String {
-        (familyNames.randomElement() ?? "김") + (givenNames.randomElement() ?? "하준")
+        for _ in 0..<20 {
+            let name = (familyNames.randomElement() ?? "김") + (givenNames.randomElement() ?? "하준")
+            if !reservedNames.contains(name) { return name }
+        }
+        return "남궁" + (givenNames.randomElement() ?? "하준")
     }
 
     // MARK: 코치 (등급별 4명, 모두 이름과 고유 스킬이 다르다)
 
     static let coaches: [Coach] = [
         // S
-        Coach(id: "s1", name: "백두산", title: "전설의 감독", grade: .s, emoji: "🧙‍♂️", skillName: "명장의 눈", effect: .successAll(12)),
-        Coach(id: "s2", name: "천마루", title: "육성의 신", grade: .s, emoji: "🦸‍♂️", skillName: "황금 커리큘럼", effect: .gainAll(2)),
-        Coach(id: "s3", name: "한불꽃", title: "승부사", grade: .s, emoji: "🔥", skillName: "각성의 순간", effect: .greatChance(15)),
-        Coach(id: "s4", name: "노을빛", title: "철인 트레이너", grade: .s, emoji: "🦾", skillName: "지옥의 스프링캠프", effect: .extraTraining(3)),
+        Coach(id: "s1", name: "백승철", title: "전설의 감독", grade: .s, emoji: "🧙‍♂️", skillName: "명장의 눈", effect: .successAll(12)),
+        Coach(id: "s2", name: "서진국", title: "육성의 신", grade: .s, emoji: "🦸‍♂️", skillName: "황금 커리큘럼", effect: .gainAll(2)),
+        Coach(id: "s3", name: "한대성", title: "승부사", grade: .s, emoji: "🔥", skillName: "각성의 순간", effect: .greatChance(15)),
+        Coach(id: "s4", name: "노영배", title: "철인 트레이너", grade: .s, emoji: "🦾", skillName: "지옥의 스프링캠프", effect: .extraTraining(3)),
         // A
-        Coach(id: "a1", name: "강타석", title: "타격·구속 코치", grade: .a, emoji: "💪", skillName: "풀스윙 이론", effect: .gainSkill(.power, 2)),
-        Coach(id: "a2", name: "정밀한", title: "정확도 코치", grade: .a, emoji: "🎯", skillName: "핀포인트", effect: .gainSkill(.accuracy, 2)),
-        Coach(id: "a3", name: "안다침", title: "재활 코치", grade: .a, emoji: "🩹", skillName: "안전 제일", effect: .failGuard(45)),
-        Coach(id: "a4", name: "금협상", title: "슈퍼 에이전트", grade: .a, emoji: "💼", skillName: "대박 계약", effect: .salaryBonus(30)),
+        Coach(id: "a1", name: "강문식", title: "타격·구속 코치", grade: .a, emoji: "💪", skillName: "풀스윙 이론", effect: .gainSkill(.power, 2)),
+        Coach(id: "a2", name: "정석훈", title: "정확도 코치", grade: .a, emoji: "🎯", skillName: "핀포인트", effect: .gainSkill(.accuracy, 2)),
+        Coach(id: "a3", name: "안병호", title: "재활 코치", grade: .a, emoji: "🩹", skillName: "안전 제일", effect: .failGuard(45)),
+        Coach(id: "a4", name: "금창민", title: "슈퍼 에이전트", grade: .a, emoji: "💼", skillName: "대박 계약", effect: .salaryBonus(30)),
         // B
-        Coach(id: "b1", name: "변화무", title: "기술 코치", grade: .b, emoji: "🌀", skillName: "마구 연구소", effect: .gainSkill(.technique, 1)),
-        Coach(id: "b2", name: "철벽수", title: "수비 코치", grade: .b, emoji: "🧤", skillName: "천 번의 펑고", effect: .gainSkill(.defense, 1)),
-        Coach(id: "b3", name: "별모아", title: "홍보 팀장", grade: .b, emoji: "⭐️", skillName: "스타 마케팅", effect: .starBonus(30)),
-        Coach(id: "b4", name: "큰경기", title: "경기 운영 코치", grade: .b, emoji: "🏟️", skillName: "빅게임 플랜", effect: .seasonBoost(4)),
+        Coach(id: "b1", name: "변상우", title: "기술 코치", grade: .b, emoji: "🌀", skillName: "마구 연구소", effect: .gainSkill(.technique, 1)),
+        Coach(id: "b2", name: "임철수", title: "수비 코치", grade: .b, emoji: "🧤", skillName: "천 번의 펑고", effect: .gainSkill(.defense, 1)),
+        Coach(id: "b3", name: "유미란", title: "홍보 팀장", grade: .b, emoji: "⭐️", skillName: "스타 마케팅", effect: .starBonus(30)),
+        Coach(id: "b4", name: "조경수", title: "경기 운영 코치", grade: .b, emoji: "🏟️", skillName: "빅게임 플랜", effect: .seasonBoost(4)),
         // C
-        Coach(id: "c1", name: "마음편", title: "멘탈 코치", grade: .c, emoji: "🧘", skillName: "평정심", effect: .successSkill(.mental, 15)),
-        Coach(id: "c2", name: "달려라", title: "주루·체력 코치", grade: .c, emoji: "🏃", skillName: "인터벌 러닝", effect: .successSkill(.physical, 15)),
-        Coach(id: "c3", name: "오래가", title: "컨디셔닝 코치", grade: .c, emoji: "🥗", skillName: "롱런 식단", effect: .agingSlow(40)),
-        Coach(id: "c4", name: "차분히", title: "수석 코치", grade: .c, emoji: "📋", skillName: "기본기 점검", effect: .successAll(5)),
+        Coach(id: "c1", name: "마은정", title: "멘탈 코치", grade: .c, emoji: "🧘", skillName: "평정심", effect: .successSkill(.mental, 15)),
+        Coach(id: "c2", name: "남궁혁", title: "주루·체력 코치", grade: .c, emoji: "🏃", skillName: "인터벌 러닝", effect: .successSkill(.physical, 15)),
+        Coach(id: "c3", name: "오세진", title: "컨디셔닝 코치", grade: .c, emoji: "🥗", skillName: "롱런 식단", effect: .agingSlow(40)),
+        Coach(id: "c4", name: "차준기", title: "수석 코치", grade: .c, emoji: "📋", skillName: "기본기 점검", effect: .successAll(5)),
         // D
-        Coach(id: "d1", name: "힘내라", title: "웨이트 보조", grade: .d, emoji: "🏋️", skillName: "한 세트 더", effect: .successSkill(.power, 10)),
-        Coach(id: "d2", name: "잘보자", title: "전력 분석원", grade: .d, emoji: "🔍", skillName: "영상 분석", effect: .successSkill(.technique, 10)),
-        Coach(id: "d3", name: "꼭잡아", title: "수비 보조", grade: .d, emoji: "🥎", skillName: "글러브 길들이기", effect: .successSkill(.defense, 10)),
-        Coach(id: "d4", name: "운좋아", title: "행운의 매니저", grade: .d, emoji: "🍀", skillName: "네잎클로버", effect: .greatChance(4)),
+        Coach(id: "d1", name: "함동규", title: "웨이트 보조", grade: .d, emoji: "🏋️", skillName: "한 세트 더", effect: .successSkill(.power, 10)),
+        Coach(id: "d2", name: "도현석", title: "전력 분석원", grade: .d, emoji: "🔍", skillName: "영상 분석", effect: .successSkill(.technique, 10)),
+        Coach(id: "d3", name: "곽민철", title: "수비 보조", grade: .d, emoji: "🥎", skillName: "글러브 길들이기", effect: .successSkill(.defense, 10)),
+        Coach(id: "d4", name: "우성재", title: "행운의 매니저", grade: .d, emoji: "🍀", skillName: "네잎클로버", effect: .greatChance(4)),
         // E
-        Coach(id: "e1", name: "나신입", title: "신입 코치", grade: .e, emoji: "🐣", skillName: "열정 하나", effect: .successAll(2)),
-        Coach(id: "e2", name: "물당번", title: "불펜 보조", grade: .e, emoji: "🚰", skillName: "수분 보충", effect: .failGuard(10)),
-        Coach(id: "e3", name: "공줍기", title: "훈련 보조", grade: .e, emoji: "🧺", skillName: "볼보이 출신", effect: .successSkill(.accuracy, 6)),
-        Coach(id: "e4", name: "응원해", title: "응원 단장", grade: .e, emoji: "📣", skillName: "목청껏 응원", effect: .starBonus(8)),
+        Coach(id: "e1", name: "나윤호", title: "신입 코치", grade: .e, emoji: "🐣", skillName: "열정 하나", effect: .successAll(2)),
+        Coach(id: "e2", name: "문태식", title: "불펜 보조", grade: .e, emoji: "🚰", skillName: "수분 보충", effect: .failGuard(10)),
+        Coach(id: "e3", name: "공대현", title: "훈련 보조", grade: .e, emoji: "🧺", skillName: "볼보이 출신", effect: .successSkill(.accuracy, 6)),
+        Coach(id: "e4", name: "표은지", title: "응원 단장", grade: .e, emoji: "📣", skillName: "목청껏 응원", effect: .starBonus(8)),
     ]
 
     static func coach(_ id: String) -> Coach? { coaches.first { $0.id == id } }
