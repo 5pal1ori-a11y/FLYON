@@ -260,5 +260,14 @@ async def test_adpick_searches_each_mall_and_normalizes(monkeypatch):
             raise AssertionError("모든 몰이 실패하면 ProviderError 여야 한다")
         except ProviderError as exc:
             assert "TESTKEY" not in str(exc)  # 키가 오류 메시지에 남지 않는다
+        # 배포 환경: 키 없이 Worker 를 거쳐 부른다
+        monkeypatch.delenv("ADPICK_KEY")
+        monkeypatch.setenv("ADPICK_PROXY_URL", "https://worker.example/__adpick")
+        monkeypatch.setenv("ADPICK_PROXY_TOKEN", "TOKEN")
+        get_settings.cache_clear()
+        via = respx.get("https://worker.example/__adpick/malls").mock(return_value=httpx.Response(200, json={"success": True, "data": []}))
+        proxied = AdpickProvider()
+        assert proxied.configured and await proxied.search_products(SearchQuery(keyword="이어폰")) == []
+        assert via.calls[0].request.headers["X-Picko-Proxy"] == "TOKEN"
     finally:
         get_settings.cache_clear()

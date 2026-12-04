@@ -60,21 +60,26 @@ class AdpickProvider(ProviderAdapter):
 
     @property
     def configured(self) -> bool:
-        return bool(get_settings().adpick_key)
+        s = get_settings()
+        return bool(s.adpick_key or (s.adpick_proxy_url and s.adpick_proxy_token))
 
     async def _get(self, path: str, params: dict | None = None) -> dict:
-        key = get_settings().adpick_key
-        if not key:
+        s = get_settings()
+        if not self.configured:
             raise ProviderNotConfigured("ADPICK_KEY 가 설정되지 않았습니다.")
+        if s.adpick_proxy_url and s.adpick_proxy_token:
+            url, headers = f"{s.adpick_proxy_url.rstrip('/')}/{path}", {"X-Picko-Proxy": s.adpick_proxy_token}
+        else:
+            url, headers = f"{DOMAIN}/api/{s.adpick_key}/{path}", {}
         now = time.monotonic()
         self._calls = [t for t in self._calls if now - t < 60]
-        if len(self._calls) >= get_settings().adpick_calls_per_minute:
+        if len(self._calls) >= s.adpick_calls_per_minute:
             raise ProviderError("애드픽 API 호출을 잠시 쉬는 중입니다(분당 한도 보호).", http_status=429)
         self._calls.append(now)
         client = self._client or httpx.AsyncClient(timeout=9.0)
         try:
             async with self._slots:
-                resp = await client.get(f"{DOMAIN}/api/{key}/{path}", params=params)
+                resp = await client.get(url, params=params, headers=headers)
         except httpx.HTTPError as exc:
             raise ProviderError(f"애드픽 API 연결 실패: {exc.__class__.__name__}") from None
         finally:
