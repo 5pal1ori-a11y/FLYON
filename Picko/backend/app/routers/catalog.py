@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import func, select
 
-from .. import catalog, search_service
+from .. import catalog, external_links, search_service
 from ..deps import DB, DeviceId, OptionalUser, rate_limit
 from ..errors import ApiError, not_found
 from ..models import AffiliateClick, Category, PriceHistory, Product, ProductOffer, Search, UserPreference
@@ -104,6 +104,15 @@ async def search_products(
         raise ApiError(422, "validation_error", "검색어를 입력해 주세요.")
     return await _run_search(db, user, device, keyword=keyword, kind="keyword", sort=sort, price_min=price_min, price_max=price_max,
                              brand=brand, provider=provider, free_shipping=free_shipping, page=page, limit=limit)
+
+
+@router.get("/external-search", summary="API 로 연결되지 않은 쇼핑몰의 검색 페이지 링크(상품·가격은 가져오지 않음)")
+async def external_search(q: Annotated[str, Query(min_length=1, max_length=100)]):
+    keyword = re.sub(r"\s+", " ", q).strip()
+    if not keyword:
+        raise ApiError(422, "validation_error", "검색어를 입력해 주세요.")
+    return {"query": keyword, "sites": external_links.links_for(keyword),
+            "notice": "아래 쇼핑몰은 아직 가격을 불러올 수 없어 검색 화면으로 바로 연결해요. 제휴 링크가 아니에요."}
 
 
 @router.get("/categories/{category_id}/products", response_model=SearchResponse, tags=["카테고리"], summary="카테고리 상품")

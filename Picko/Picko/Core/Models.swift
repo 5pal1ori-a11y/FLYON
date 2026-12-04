@@ -402,3 +402,16 @@ struct CouponRequest: Encodable {
 struct TextBody: Encodable {
     let text: String
 }
+
+struct ExternalSearchSite: Codable, Hashable, Identifiable {
+    let name: String
+    let url: String
+
+    var id: String { name }
+}
+
+struct ExternalSearchResponse: Codable {
+    let query: String
+    let sites: [ExternalSearchSite]
+    let notice: String?
+}
