@@ -367,7 +367,7 @@ struct Match {
         let diff = (top ? away.runs - home.runs : home.runs - away.runs)
         if bases[0] != nil && bases[1] == nil && outs < 2, let r = bases[0] {
             let edge = r.steal - (top ? home.catcherArm : away.catcherArm)
-            if edge * t.style.steal > 22 && abs(diff) <= 3 { return .steal }
+            if edge * t.style.steal > 12 && abs(diff) <= 4 { return .steal }
         }
         if (bases[0] != nil || bases[1] != nil) && bases[2] == nil && outs == 0 && inning >= 7 && diff <= 0 && diff >= -1 {
             if b.bnt * t.style.bunt > 62 && b.pow < 62 { return .sacBunt }
