@@ -160,6 +160,9 @@ struct SearchResultsView: View {
                 }
                 if model.products.isEmpty {
                     emptyState
+                    if let query = model.response?.query {
+                        ExternalSearchLinks(query: query).padding(.top, Theme.Space.sm)
+                    }
                 } else {
                     ForEach(model.products) { product in
                         ProductRow(product: product)
@@ -170,6 +173,9 @@ struct SearchResultsView: View {
                     }
                     if model.isLoadingMore {
                         ProgressView().frame(maxWidth: .infinity).padding()
+                    }
+                    if let query = model.response?.query {
+                        ExternalSearchLinks(query: query).padding(.top, Theme.Space.xs)
                     }
                     footnote
                 }

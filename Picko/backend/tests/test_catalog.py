@@ -311,3 +311,13 @@ async def test_adpick_food_query_calls_food_malls(monkeypatch):
         assert len(search.calls) - seen == 2  # 장바구니 대조는 2곳만
     finally:
         get_settings.cache_clear()
+
+
+async def test_external_search_gives_links_only(client):
+    resp = await client.get("/api/v1/external-search", params={"q": "신라면 5개입"})
+    assert resp.status_code == 200
+    data = resp.json()
+    names = [s["name"] for s in data["sites"]]
+    assert "쿠팡" in names and "컬리" in names
+    assert all(s["url"].startswith("https://") and "%EC%8B%A0%EB%9D%BC%EB%A9%B4%205" in s["url"] for s in data["sites"])
+    assert set(data["sites"][0]) == {"name", "url"}  # 상품·가격은 없다. 링크뿐이다

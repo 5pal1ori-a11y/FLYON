@@ -10,7 +10,7 @@
     {
       "class_name": "PickoServer",
       // backend/Dockerfile 로 만든 이미지. 새로 올릴 때 태그를 바꾼다.
-      "image": "registry.cloudflare.com/0d534114b2ec23051f976533656d46f1/picko-api:cart5",
+      "image": "registry.cloudflare.com/0d534114b2ec23051f976533656d46f1/picko-api:cart6",
       "instance_type": "basic",
       "max_instances": 1,
       // DB(도쿄)·사용자(한국)와 가까운 곳에서만 띄운다. 없으면 처음 깨운 요청 위치(예: 미국)에 떠서 DB 왕복이 느려진다.
