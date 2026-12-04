@@ -60,6 +60,7 @@ extension SaveGame {
         // 지도자·운영자 평가
         if c.stage == .staff {
             c.staffYears += 1
+            world.players[pid].age += 1      // 은퇴 선수도 나이를 먹는다
             if let r = c.role {
                 c.money += r.pay
                 c.earnings += r.pay
@@ -246,6 +247,11 @@ extension SaveGame {
         var list: [Choice] = []
         var n = 100
         func nid() -> Int { n += 1; return n }
+        if world.players[c.pid].age >= 75 {
+            c.choices = [Choice(id: nid(), kind: .finish, title: "야구계를 떠난다", detail: "긴 야구 인생을 마무리합니다. 다음 세대 선수 카드를 고릅니다.")]
+            career = c
+            return
+        }
         if let r = c.role {
             let where_ = c.teamID.map { world.teams[$0].name + " " } ?? ""
             list.append(Choice(id: nid(), kind: .stay, title: "\(where_)\(r.label) 유임", detail: "지금 자리에서 한 시즌 더."))

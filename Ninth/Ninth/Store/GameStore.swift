@@ -32,7 +32,6 @@ enum MatchSpeed: String, CaseIterable {
 }
 
 /// 관전 중인 경기. 엔진(Match)을 한 타석씩 진행시키고 화면은 그 상태만 그린다.
-@MainActor
 @Observable
 final class LiveMatch: Identifiable {
     var match: Match
@@ -52,7 +51,7 @@ final class LiveMatch: Identifiable {
 
     func start() {
         loop?.cancel()
-        loop = Task { [weak self] in
+        loop = Task { @MainActor [weak self] in
             while let me = self, !me.match.finished, !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: me.speed.delay)
                 if Task.isCancelled { return }
@@ -92,7 +91,6 @@ final class LiveMatch: Identifiable {
     }
 }
 
-@MainActor
 @Observable
 final class GameStore {
     var save: SaveGame
@@ -146,7 +144,7 @@ final class GameStore {
     func say(_ text: String) {
         toast = text
         toastTask?.cancel()
-        toastTask = Task { [weak self] in
+        toastTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 2_400_000_000)
             if !Task.isCancelled { self?.toast = nil }
         }
@@ -228,7 +226,7 @@ final class GameStore {
     func advance(days: Int) {
         if busy || inOffseason { return }
         busy = true
-        Task {
+        Task { @MainActor in
             var n = 0
             while n < days && save.world.phase != .offseason && save.career != nil {
                 save.advanceDay()
