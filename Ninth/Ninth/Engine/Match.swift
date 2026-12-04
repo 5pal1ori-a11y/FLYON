@@ -540,7 +540,7 @@ struct Match {
             var pK = 0.190 * exp(0.9 * ((stf * 0.5 + vel * 0.2 + brk * 0.3) - (avk * 0.6 + con * 0.4)) / 50)
             var pBB = 0.082 * exp(0.9 * (b.eye - ctl) / 50)
             var pHR = 0.026 * exp(1.25 * (pow - (stf * 0.5 + vel * 0.25 + ctl * 0.25)) / 50) * rules.parkHR
-            var babip = 0.298 + 0.09 * ((con * 0.75 + b.spd * 0.25) - (stf * 0.4 + fd.defense * 0.6)) / 50
+            var babip = 0.298 + 0.09 * ((con * 0.75 + b.spd * 0.25) - (stf * 0.5 + ctl * 0.1 + fd.defense * 0.4)) / 50
             var p2 = 0.20 + 0.10 * (pow - 50) / 50
             var gb = 0.46 - 0.10 * (pow - 50) / 50
             var pitchAdj = 0.0

@@ -589,6 +589,9 @@ enum EngineCheck {
                           Double(runs) / Double(games * 2), Double(bat.hr) / Double(games * 2), Double(bat.so) / pa * 100,
                           Double(bat.bb) / pa * 100, pit.era))
         out.append(String(format: "홈 승률 %.3f (결판 %d경기)", Double(homeWins) / Double(max(1, decided)), decided))
+        out.append(String(format: "경기당(팀) 도루 %.2f · 도루 실패 %.2f · 병살 %.2f · 희생번트 %.2f · 투구 수 %.0f",
+                          Double(bat.sb) / Double(games * 2), Double(bat.cs) / Double(games * 2), Double(bat.gidp) / Double(games * 2),
+                          Double(bat.sh) / Double(games * 2), Double(pit.pitches) / Double(games * 2)))
         if bat.avg < 0.225 || bat.avg > 0.300 { ok = false; out.append("⚠︎ 타율 분포가 목표 범위를 벗어남") }
 
         // 재현성: 같은 입력 → 같은 결과, 관전(기록) 모드와 빠른 모드도 동일
