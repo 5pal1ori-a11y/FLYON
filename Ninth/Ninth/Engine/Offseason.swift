@@ -107,13 +107,17 @@ extension World {
         // 7. 신인 드래프트
         for (li, rules) in leagues.enumerated() {
             let order = standings(li).reversed().map { $0.id }
+            // 리그 수준이 기준에서 벗어나면 신인 수준으로 천천히 되돌린다(수십 년 시뮬레이션 안정화)
+            let leagueIDs = Set(order)
+            let actives = players.filter { !$0.retired && leagueIDs.contains($0.teamID ?? -1) }
+            let drift = actives.isEmpty ? 0 : actives.reduce(0.0) { $0 + $1.ovr } / Double(actives.count) - (rules.level - 1)
             var pool: [Player] = []
             for _ in 0..<(order.count * 3) {
                 let college = rng.chance(0.4)
                 let pos = rng.pick(Position.allCases.filter { $0 != .dh })
                 var p = World.makePlayer(id: -1, pos: pos, age: li == 0 ? (college ? 23 : 19) : rng.int(21, 23),
-                                         level: rules.level - (college ? 11 : 15), foreign: li == 1 && !rng.chance(0.06), rng: &rng)
-                p.hidden.potential = min(97, p.ovr + rng.range(6, 30))
+                                         level: rules.level - (college ? 11 : 15) - drift * 1.5, foreign: li == 1 && !rng.chance(0.06), rng: &rng)
+                p.hidden.potential = clamp(p.ovr + rng.range(6, 30) - drift * 2, p.ovr, 97)
                 pool.append(p)
             }
             pool.sort { ($0.ovr + $0.hidden.potential * 0.6) > ($1.ovr + $1.hidden.potential * 0.6) }

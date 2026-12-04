@@ -104,7 +104,7 @@ enum Intensity: String, Codable, CaseIterable {
         }
     }
     var gain: Double { self == .rest ? 0.15 : (self == .light ? 0.7 : (self == .normal ? 1.0 : 1.35)) }
-    var load: Double { self == .rest ? -4 : (self == .light ? 0.5 : (self == .normal ? 2.2 : 5.0)) }
+    var load: Double { self == .rest ? -4 : (self == .light ? 0 : (self == .normal ? 0.7 : 3.5)) }
 }
 
 struct Agent: Codable, Identifiable {

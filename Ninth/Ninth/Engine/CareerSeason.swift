@@ -635,18 +635,34 @@ enum EngineCheck {
                 s.startCareer(card: card, name: "테스트", bonus: [:])
                 var years = 0
                 var guardCount = 0
-                while years < careerYears && s.career != nil && guardCount < 60000 {
+                while years < careerYears && guardCount < 90000 {
                     guardCount += 1
                     if s.career?.pending != nil { s.resolveEvent(optionA: guardCount % 2 == 0) }
+                    if s.career == nil { break }
                     if s.world.phase == .offseason {
-                        if let ch = s.career?.choices.first {
-                            s.choose(ch)
-                        } else {
-                            s.choose(Choice(id: 0, kind: .stay, title: "", detail: ""))
+                        let list = s.career?.choices ?? []
+                        var pick = list.first
+                        // 지도자 4년 차부터는 감독 제안이 있으면 받고, 7년 차에 세대를 마친다
+                        if let c = s.career, c.stage == .staff {
+                            if c.staffYears >= 7 { pick = list.first { $0.kind == .finish } }
+                            else if c.staffYears >= 3, let m = list.first(where: { $0.role == .manager }) { pick = m }
                         }
+                        s.choose(pick ?? Choice(id: 0, kind: .stay, title: "", detail: ""))
                         years += 1
-                        if let c = s.career, let u = s.user {
-                            out.append("커리어 \(s.world.year): \(u.age)세 \(c.stage.label)\(c.role.map { " " + $0.label } ?? "") · 종합 \(String(format: "%.1f", u.ovr)) · \(Player.summary(u.career, pitcher: u.isPitcher))")
+                        if s.career == nil {
+                            out.append("세대 종료 → 다음 세대 시작 (포인트 \(s.points), 카드 \(s.cards.count)장)")
+                            if let next = s.cards.first(where: { !$0.pos.isPitcher }) ?? s.cards.first {
+                                s.startCareer(card: next, name: "테스트\(s.generations.count + 1)", bonus: [.contact: 3])
+                            }
+                        }
+                        if years % 3 == 0, let c = s.career, let u = s.user {
+                            var sum = 0.0
+                            var cnt = 0
+                            for t in s.world.teams where t.league == 0 {
+                                for id in t.roster { sum += s.world.players[id].ovr; cnt += 1 }
+                            }
+                            let avg = sum / Double(max(1, cnt))
+                            out.append("커리어 \(s.world.year): \(u.age)세 \(u.pos.short) \(c.stage.label)\(c.role.map { " " + $0.label } ?? "") · 종합 \(String(format: "%.1f", u.ovr)) · 평판 \(Int(c.reputation)) · \(Player.summary(u.career, pitcher: u.isPitcher)) · KL평균 \(String(format: "%.1f", avg))")
                         }
                     } else {
                         s.advanceDay()
