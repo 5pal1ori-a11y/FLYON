@@ -17,6 +17,8 @@ struct AuthView: View {
     @State private var agreePrivacy = false
     @State private var isWorking = false
     @State private var errorMessage: String?
+    /// 동의 전에 받은 Apple 인증 정보. 동의를 마치면 Apple 창을 다시 띄우지 않고 이어서 가입한다.
+    @State private var pendingApple: (token: String, code: String?, name: String?)?
 
     private var consented: Bool { agreeAge && agreeTerms && agreePrivacy }
     private var emailValid: Bool { email.contains("@") && email.contains(".") && password.count >= 8 }
@@ -51,6 +53,19 @@ struct AuthView: View {
                     .frame(height: 52)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
                     .disabled(isWorking)
+                    .onChange(of: consented) { _, agreed in
+                        if agreed, let pending = pendingApple, !isWorking {
+                            submitApple(token: pending.token, code: pending.code, name: pending.name)
+                        }
+                    }
+
+                    if let pending = pendingApple {
+                        Button("동의하고 Apple 계정으로 가입") {
+                            submitApple(token: pending.token, code: pending.code, name: pending.name)
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(!consented || isWorking)
+                    }
 
                     HStack(spacing: Theme.Space.sm) {
                         Rectangle().fill(Theme.Palette.line).frame(height: 1)
@@ -193,24 +208,32 @@ struct AuthView: View {
             }
             let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
             let fullName = [credential.fullName?.familyName, credential.fullName?.givenName].compactMap { $0 }.joined()
-            Task {
-                isWorking = true
-                errorMessage = nil
-                defer { isWorking = false }
-                do {
-                    try await auth.signInWithApple(identityToken: token, authorizationCode: code,
-                                                   name: fullName.isEmpty ? nil : fullName, consented: consented)
-                    dismiss()
-                } catch let error as APIError {
-                    if error.code == "consent_required" {
-                        // 처음 가입하는 Apple 계정: 동의 화면을 보여 주고 다시 시도하게 한다
-                        isSignup = true
-                        errorMessage = "처음 오셨네요. 아래 항목에 동의한 뒤 Apple 버튼을 다시 눌러 주세요."
-                    } else {
-                        errorMessage = error.message
-                    }
-                } catch {}
-            }
+            submitApple(token: token, code: code, name: fullName.isEmpty ? nil : fullName)
+        }
+    }
+
+    private func submitApple(token: String, code: String?, name: String?) {
+        // 버튼 콜백이 예전 화면 상태를 붙잡고 있을 수 있어, 동의 여부는 이 시점의 값으로 읽는다
+        let agreed = agreeAge && agreeTerms && agreePrivacy
+        Task {
+            isWorking = true
+            errorMessage = nil
+            defer { isWorking = false }
+            do {
+                try await auth.signInWithApple(identityToken: token, authorizationCode: code, name: name, consented: agreed)
+                pendingApple = nil
+                dismiss()
+            } catch let error as APIError {
+                if error.code == "consent_required" {
+                    // 처음 가입하는 Apple 계정: 동의 항목을 보여 주고, 모두 동의하면 바로 이어서 가입한다
+                    isSignup = true
+                    pendingApple = (token, code, name)
+                    errorMessage = "처음 오셨네요. 아래 항목에 모두 동의하면 바로 가입돼요."
+                } else {
+                    pendingApple = nil
+                    errorMessage = error.message
+                }
+            } catch {}
         }
     }
 }
