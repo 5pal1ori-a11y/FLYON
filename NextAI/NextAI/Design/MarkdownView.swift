@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // 답변 표시용 마크다운. 제목, 문단, 목록, 표, 인용, 코드 블록, 구분선을 그린다.
 // 굵게·기울임·링크 같은 글자 꾸밈은 AttributedString 의 인라인 해석을 쓴다.
@@ -218,39 +219,61 @@ struct MarkdownView: View {
     }
 }
 
+/// 표. 열 너비를 글자 길이로 먼저 정한 뒤 칸마다 그 너비를 고정한다.
+/// (너비를 고정해야 여러 줄 칸의 높이가 정확히 계산되어 행이 겹치지 않는다.)
 private struct MarkdownTable: View {
     let header: [String]
     let rows: [[String]]
 
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 0) {
-                GridRow {
-                    ForEach(Array(header.enumerated()), id: \.offset) { _, cell in
-                        Text(MarkdownParser.inline(cell))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Theme.muted)
-                            .frame(maxWidth: 230, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.vertical, 10)
-                    }
+    private static let maxColumnWidth: CGFloat = 240
+    private static let minColumnWidth: CGFloat = 40
+
+    private var columnWidths: [CGFloat] {
+        let font = UIFont.preferredFont(forTextStyle: .subheadline)
+        let bold = UIFont.systemFont(ofSize: font.pointSize, weight: .semibold)
+        return header.indices.map { column in
+            var widest: CGFloat = 0
+            let cells = [header[column]] + rows.map { column < $0.count ? $0[column] : "" }
+            for cell in cells {
+                let plain = String(MarkdownParser.inline(cell).characters)
+                for line in plain.components(separatedBy: "\n") {
+                    let width = (line as NSString).size(withAttributes: [.font: bold]).width
+                    widest = max(widest, width)
+                    if widest >= MarkdownTable.maxColumnWidth { break }
                 }
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    Rectangle().fill(Theme.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
-                    GridRow {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                            Text(MarkdownParser.inline(cell))
-                                .font(.subheadline)
-                                .frame(maxWidth: 230, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.vertical, 10)
-                        }
-                    }
+            }
+            return min(MarkdownTable.maxColumnWidth, max(MarkdownTable.minColumnWidth, ceil(widest) + 2))
+        }
+    }
+
+    var body: some View {
+        let widths = columnWidths
+        ScrollView(.horizontal, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                row(header, widths: widths, isHeader: true)
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, cells in
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                    row(cells, widths: widths, isHeader: false)
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 2)
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusSmall, style: .continuous))
+    }
+
+    private func row(_ cells: [String], widths: [CGFloat], isHeader: Bool) -> some View {
+        HStack(alignment: .top, spacing: 18) {
+            ForEach(Array(widths.enumerated()), id: \.offset) { index, width in
+                Text(MarkdownParser.inline(index < cells.count ? cells[index] : ""))
+                    .font(isHeader ? .footnote.weight(.semibold) : .subheadline)
+                    .foregroundStyle(isHeader ? Theme.muted : Theme.ink)
+                    .lineSpacing(3)
+                    .multilineTextAlignment(.leading)
+                    .frame(width: width, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 10)
     }
 }
