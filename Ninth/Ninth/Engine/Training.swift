@@ -363,7 +363,7 @@ extension SaveGame {
                 let repeatF = nth == 0 ? 1.0 : (nth == 1 ? 0.8 : 0.6)
                 let wsum = d.targets.reduce(0) { $0 + $1.1 }
                 // 한 번의 훈련이 주는 총 성장량은 비슷하게, 배분만 훈련마다 다르게
-                let unit = base * fatigueF * repeatF * 2.4 / max(1, wsum)
+                let unit = base * fatigueF * repeatF * 1.45 / max(1, wsum)
                 for (k, w) in d.targets {
                     var g = unit * w
                     if let a = c.archetype, a.attrs.contains(k) { g *= 1.35 }
@@ -371,7 +371,7 @@ extension SaveGame {
                     p[k] += g
                 }
                 // 기본기: 훈련을 하면 다른 능력치도 조금씩 오른다
-                for k in p.relevantAttrs { p[k] += base * fatigueF * 0.05 }
+                for k in p.relevantAttrs { p[k] += base * fatigueF * 0.03 }
                 effSum += fatigueF * repeatF
                 worked += 1
                 maxRisk = max(maxRisk, d.risk)

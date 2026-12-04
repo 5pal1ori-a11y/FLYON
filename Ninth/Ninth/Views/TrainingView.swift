@@ -190,7 +190,8 @@ struct WeekReportView: View {
                         KeyValue(key: "한 훈련", value: r.drills.map { $0.label }.joined(separator: " · "))
                         KeyValue(key: "훈련 효율", value: "\(Int(r.efficiency * 100))%")
                         KeyValue(key: "피로", value: "\(Int(r.fatigueBefore)) → \(Int(r.fatigueAfter))")
-                        KeyValue(key: "이번 주 경기", value: r.games)
+                        Text("이번 주 경기").font(.system(size: 13)).foregroundStyle(Theme.sub)
+                        Text(r.games).font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                         ForEach(r.notes, id: \.self) { n in Text(n).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.bad) }
                     }
                     Panel(title: "코치 평가") {
