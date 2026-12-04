@@ -59,6 +59,7 @@ users ─┬─ user_preferences (1:1)      categories (트리) ── products 
 | `usage_counters` | 일일 AI 검색 사용량(회원/기기/IP) | `subject` PK, `day` PK, `kind` PK, `count` |
 | `refresh_tokens` | 리프레시 토큰의 해시(원문 저장 안 함). 1회용 교체·폐기 추적 | `id` PK, `user_id` → users.id, `token_hash`, `expires_at`, `revoked_at`, `created_at` |
 | `data_issues` | 데이터 오류 신고·자동 감지 내역 | `id` PK, `kind`, `provider_code`, `offer_id` → product_offers.id, `detail`, `resolved`, `created_at` |
+| `coupons` | 사용자가 직접 등록한 쿠폰(쇼핑몰에서 가져오지 않음). 탈퇴 시 연쇄 삭제 | `id` PK, `user_id` → users.id, `mall`(빈 값=모든 쇼핑몰), `name`, `kind`(percent/amount), `value`, `min_order`, `max_discount`, `expires_on`, `created_at` |
 
 ## 유일 제약
 

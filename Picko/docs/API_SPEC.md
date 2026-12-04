@@ -90,6 +90,17 @@
 | PATCH | `/api/v1/price-alerts/{alert_id}` | Patch Alert |
 | DELETE | `/api/v1/price-alerts/{alert_id}` | Delete Alert |
 
+## 장바구니·쿠폰
+
+| 메서드 | 경로 | 인증 | 설명 |
+|---|---|---|---|
+| POST | `/api/v1/cart/parse` | 선택 | `{text}`(기기에서 읽은 캡처 글자, 이미지는 받지 않음) → `{items:[{name, price, quantity}], notice}` |
+| POST | `/api/v1/cart/match` | 선택 | `{name, price?, quantity?}` → `{status: ok/not_found/busy/failed/no_provider, query, candidates[], best_offer_id, saving, notice}`. 후보마다 `price`, `coupon_discount`, `final_price`, `certainty`(same/similar), `caution`. 주의 문구가 있는 후보는 최저가·절약 금액 계산에서 제외. 로그인 상태면 등록한 쿠폰을 적용 |
+| GET | `/api/v1/coupons` | 필수 | 내 쿠폰 목록 |
+| POST | `/api/v1/coupons` | 필수 | 쿠폰 등록 `{mall?, name, kind: percent/amount, value, min_order?, max_discount?, expires_on?}` (최대 50개) |
+| DELETE | `/api/v1/coupons/{id}` | 필수 | 쿠폰 삭제 |
+| POST | `/api/v1/coupons/parse` | 필수 | `{text}`(쿠폰 캡처 글자) → 등록 양식 초안. 저장하지 않음 |
+
 ## 관리자
 
 | 메서드 | 경로 | 설명 |

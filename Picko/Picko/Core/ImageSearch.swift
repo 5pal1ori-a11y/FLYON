@@ -26,6 +26,58 @@ enum ImageSearch {
         }
     }
 
+    /// 장바구니·쿠폰 캡처용: 화면에 보이는 줄 순서(위→아래, 같은 줄은 왼쪽→오른쪽)를 지켜 줄바꿈으로 잇는다.
+    /// 이미지는 기기 안에서만 처리한다.
+    static func recognizeLines(in image: UIImage) async -> String {
+        guard let cgImage = image.cgImage else { return "" }
+        let orientation = cgOrientation(image.imageOrientation)
+        return await withCheckedContinuation { continuation in
+            let request = VNRecognizeTextRequest { request, _ in
+                let found: [(text: String, box: CGRect)] = (request.results as? [VNRecognizedTextObservation] ?? [])
+                    .compactMap { observation in
+                        guard let text = observation.topCandidates(1).first?.string else { return nil }
+                        return (text, observation.boundingBox)
+                    }
+                // Vision 좌표는 아래가 0 이라 midY 가 큰 것이 위쪽이다
+                let sorted = found.sorted { $0.box.midY > $1.box.midY }
+                var rows: [[(text: String, box: CGRect)]] = []
+                for item in sorted {
+                    if let last = rows.last?.first, abs(last.box.midY - item.box.midY) < max(last.box.height, item.box.height) * 0.5 {
+                        rows[rows.count - 1].append(item)
+                    } else {
+                        rows.append([item])
+                    }
+                }
+                let lines = rows.map { row in row.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " ") }
+                continuation.resume(returning: lines.joined(separator: "\n"))
+            }
+            request.recognitionLevel = .accurate
+            request.recognitionLanguages = ["ko-KR", "en-US"]
+            request.usesLanguageCorrection = false
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try VNImageRequestHandler(cgImage: cgImage, orientation: orientation).perform([request])
+                } catch {
+                    continuation.resume(returning: "")
+                }
+            }
+        }
+    }
+
+    private static func cgOrientation(_ orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
+        switch orientation {
+        case .up: return .up
+        case .down: return .down
+        case .left: return .left
+        case .right: return .right
+        case .upMirrored: return .upMirrored
+        case .downMirrored: return .downMirrored
+        case .leftMirrored: return .leftMirrored
+        case .rightMirrored: return .rightMirrored
+        @unknown default: return .up
+        }
+    }
+
     /// 긴 변 1280px 이하 JPEG. 서버 제한(5MB)을 넘지 않게 한다.
     static func uploadData(for image: UIImage) -> Data? {
         let maxSide: CGFloat = 1280

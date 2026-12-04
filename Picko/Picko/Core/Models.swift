@@ -320,3 +320,85 @@ struct UsageInfo: Codable, Hashable {
 }
 
 struct EmptyResponse: Codable {}
+
+// MARK: - 장바구니 캡처 분석 · 쿠폰
+
+struct CartItem: Codable, Hashable {
+    let name: String
+    let price: Int?
+    let quantity: Int
+}
+
+struct CartParseResponse: Codable {
+    let items: [CartItem]
+    let notice: String?
+}
+
+struct CartMatchRequest: Encodable {
+    let name: String
+    let price: Int?
+    let quantity: Int
+}
+
+struct CartCandidate: Codable, Identifiable, Hashable {
+    let product: Product
+    let offerId: Int
+    let sellerName: String?
+    let title: String
+    let price: Money
+    let shippingFee: Money?
+    let couponId: Int?
+    let couponName: String?
+    let couponDiscount: Money
+    let finalPrice: Money
+    let certainty: String
+    let caution: String?
+
+    var id: Int { offerId }
+}
+
+struct CartMatchResponse: Codable, Hashable {
+    let status: String
+    let query: String
+    let candidates: [CartCandidate]
+    let bestOfferId: Int?
+    let saving: Money?
+    let notice: String?
+}
+
+struct Coupon: Codable, Identifiable, Hashable {
+    let id: Int
+    let mall: String
+    let name: String
+    let kind: String
+    let value: Money
+    let minOrder: Money?
+    let maxDiscount: Money?
+    let expiresOn: String?
+    let expired: Bool
+}
+
+struct CouponDraft: Codable {
+    let recognized: Bool
+    let mall: String?
+    let name: String?
+    let kind: String?
+    let value: Money?
+    let minOrder: Money?
+    let maxDiscount: Money?
+    let expiresOn: String?
+}
+
+struct CouponRequest: Encodable {
+    let mall: String?
+    let name: String
+    let kind: String
+    let value: Int
+    let minOrder: Int?
+    let maxDiscount: Int?
+    let expiresOn: String?
+}
+
+struct TextBody: Encodable {
+    let text: String
+}

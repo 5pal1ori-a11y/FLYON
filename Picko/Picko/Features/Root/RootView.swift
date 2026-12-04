@@ -119,12 +119,15 @@ struct RouteView: View {
             ProductDetailView(product: product, recommendation: recommendation)
         case .comparison:
             CompareView()
+        case .cart:
+            CartScanView()
         case .my(let destination):
             switch destination {
             case .preferences: PreferencesView()
             case .history: HistoryView()
             case .conversations: ConversationsView()
             case .notifications: NotificationSettingsView()
+            case .coupons: CouponsView()
             case .plans: PlansView()
             case .affiliate: AffiliateNoticeView()
             case .privacy: PrivacySettingsView()

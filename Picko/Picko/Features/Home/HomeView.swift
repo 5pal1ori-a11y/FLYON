@@ -102,6 +102,12 @@ struct HomeView: View {
                 }
                 .buttonStyle(SecondaryButtonStyle())
             }
+            Button {
+                router.push(.cart)
+            } label: {
+                Label("장바구니 캡처로 최저가 찾기", systemImage: "cart")
+            }
+            .buttonStyle(SecondaryButtonStyle())
         }
     }
 

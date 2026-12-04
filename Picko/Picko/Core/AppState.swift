@@ -212,9 +212,10 @@ enum Route: Hashable {
     case category(Category)
     case product(Product, recommendation: Recommendation?)
     case comparison
+    case cart
     case my(MyRoute)
 }
 
 enum MyRoute: Hashable {
-    case preferences, history, conversations, notifications, plans, affiliate, privacy
+    case preferences, history, conversations, notifications, coupons, plans, affiliate, privacy
 }

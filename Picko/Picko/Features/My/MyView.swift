@@ -18,6 +18,7 @@ struct MyView: View {
                     row("검색 기록", "clock", route: .history, needsLogin: true)
                     row("AI 대화 기록", "bubble.left.and.bubble.right", route: .conversations)
                     row("알림", "bell", route: .notifications, needsLogin: true)
+                    row("내 쿠폰", "ticket", route: .coupons, needsLogin: true)
                     row("요금제", "creditcard", route: .plans, last: true)
                 }
                 group {
