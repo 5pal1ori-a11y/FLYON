@@ -28,20 +28,47 @@ struct RootView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
-                        .background(Color(white: 0.2), in: Capsule())
+                        .foregroundStyle(Color.white)
+                        .background(Theme.ink.opacity(0.92), in: Capsule())
                         .padding(.bottom, 96)
                         .padding(.horizontal, 24)
                 }
                 .transition(.opacity)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
         .animation(.easeOut(duration: 0.2), value: store.toast)
         .fullScreenCover(item: $store.live) { live in
             MatchView(live: live)
                 .environment(store)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
         }
+        .sheet(item: $store.sheet) { s in
+            Group {
+                switch s {
+                case .report: WeekReportView()
+                case .archetype: ArchetypeSheet()
+                case .club: SheetFrame { ClubView() }
+                case .menu: SheetFrame { MenuView() }
+                }
+            }
+            .environment(store)
+        }
+    }
+}
+
+/// 구단·메뉴 화면을 시트로 띄울 때의 틀
+struct SheetFrame<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        content
+            .padding(.top, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.bg)
+            .foregroundStyle(Theme.ink)
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .preferredColorScheme(.light)
     }
 }
 
@@ -84,9 +111,9 @@ struct BusyOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
+            Color.black.opacity(0.25).ignoresSafeArea()
             VStack(spacing: 14) {
-                ProgressView().tint(.white)
+                ProgressView().tint(Theme.accent)
                 Text(text.isEmpty ? "진행 중" : text).font(.system(size: 13)).foregroundStyle(Theme.sub)
             }
             .padding(26)
@@ -103,10 +130,10 @@ struct MainTabs: View {
             Group {
                 switch store.tab {
                 case .home: HomeView()
-                case .career: CareerView()
+                case .player: CareerView(mode: 0)
+                case .training: TrainingView()
                 case .games: GamesView()
-                case .club: ClubView()
-                case .menu: MenuView()
+                case .career: CareerView(mode: 1)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -123,7 +150,7 @@ struct MainTabs: View {
                                 .frame(height: 22)
                             Text(tab.title).font(.system(size: 10, weight: on ? .semibold : .regular))
                         }
-                        .foregroundStyle(on ? Color.white : Color.white.opacity(0.4))
+                        .foregroundStyle(on ? Theme.accent : Theme.dim)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
                         .contentShape(Rectangle())
@@ -137,7 +164,8 @@ struct MainTabs: View {
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.black.opacity(0.5)))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.white.opacity(0.7)))
+                    .shadow(color: Theme.ink.opacity(0.10), radius: 12, y: 3)
                     .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.line, lineWidth: 1))
             )
             .padding(.horizontal, 14)

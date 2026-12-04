@@ -1,42 +1,45 @@
 import SwiftUI
 
 enum Theme {
-    static let bg = Color.black
-    static let panel = Color(white: 0.075)
-    static let panel2 = Color(white: 0.13)
-    static let line = Color.white.opacity(0.09)
-    static let silver = Color(red: 0.86, green: 0.87, blue: 0.90)
-    static let sub = Color.white.opacity(0.58)
-    static let dim = Color.white.opacity(0.34)
-    static let accent = Color(red: 0.50, green: 0.74, blue: 1.0)
-    static let good = Color(red: 0.36, green: 0.85, blue: 0.60)
-    static let bad = Color(red: 1.0, green: 0.45, blue: 0.45)
-    static let gold = Color(red: 0.95, green: 0.80, blue: 0.45)
+    static let bg = Color(red: 0.953, green: 0.957, blue: 0.965)
+    static let panel = Color.white
+    static let panel2 = Color(red: 0.925, green: 0.933, blue: 0.945)
+    static let ink = Color(red: 0.07, green: 0.10, blue: 0.16)
+    static let line = Color(red: 0.07, green: 0.10, blue: 0.16).opacity(0.08)
+    static let navy = Color(red: 0.09, green: 0.18, blue: 0.36)
+    static let silver = Color(red: 0.09, green: 0.18, blue: 0.36)
+    static let sub = Color(red: 0.07, green: 0.10, blue: 0.16).opacity(0.62)
+    static let dim = Color(red: 0.07, green: 0.10, blue: 0.16).opacity(0.40)
+    static let accent = Color(red: 0.04, green: 0.42, blue: 0.30)
+    static let good = Color(red: 0.08, green: 0.58, blue: 0.36)
+    static let bad = Color(red: 0.84, green: 0.24, blue: 0.24)
+    static let gold = Color(red: 0.78, green: 0.52, blue: 0.06)
 
     static func grade(_ g: Grade) -> Color {
         switch g {
         case .S: return gold
-        case .A: return Color(red: 1.0, green: 0.55, blue: 0.50)
-        case .B: return accent
+        case .A: return Color(red: 0.84, green: 0.28, blue: 0.26)
+        case .B: return Color(red: 0.13, green: 0.42, blue: 0.82)
         case .C: return good
-        case .D: return Color(white: 0.6)
+        case .D: return Color(white: 0.52)
         }
     }
 
     static func card(_ g: CardGrade) -> Color {
         switch g {
-        case .SS: return Color(red: 0.93, green: 0.62, blue: 1.0)
+        case .SS: return Color(red: 0.56, green: 0.24, blue: 0.80)
         case .S: return gold
-        case .A: return Color(red: 1.0, green: 0.55, blue: 0.50)
-        case .B: return accent
-        case .C: return Color(white: 0.72)
+        case .A: return Color(red: 0.84, green: 0.28, blue: 0.26)
+        case .B: return Color(red: 0.13, green: 0.42, blue: 0.82)
+        case .C: return Color(white: 0.45)
         }
     }
 
-    static func team(_ hue: Double) -> Color { Color(hue: hue, saturation: 0.55, brightness: 0.9) }
+    static func team(_ hue: Double) -> Color { Color(hue: hue, saturation: 0.68, brightness: 0.74) }
 
+    /// 주요 버튼·선택 표시용(이름만 예전 그대로)
     static var silverGradient: LinearGradient {
-        LinearGradient(colors: [.white, Color(white: 0.62)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [accent, accent], startPoint: .top, endPoint: .bottom)
     }
 }
 
@@ -45,6 +48,7 @@ extension View {
         self
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Theme.line, lineWidth: 1))
+            .shadow(color: Theme.ink.opacity(0.04), radius: 8, y: 2)
     }
 }
 
@@ -94,6 +98,7 @@ struct AttrRow: View {
         HStack(spacing: 10) {
             Text(name).font(.system(size: 13)).foregroundStyle(Theme.sub).frame(width: 86, alignment: .leading)
             Bar(value: value / 100, color: Theme.grade(g))
+            Text("\(Int(value))").font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().frame(width: 24, alignment: .trailing)
             Text(g.rawValue).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(Theme.grade(g)).frame(width: 18)
         }
     }
@@ -107,7 +112,7 @@ struct Bar: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.08))
+                Capsule().fill(Theme.ink.opacity(0.08))
                 Capsule().fill(color).frame(width: max(2, geo.size.width * CGFloat(min(max(value, 0), 1))))
             }
         }
@@ -159,7 +164,7 @@ struct SolidButton: View {
                 if let i = icon { Image(systemName: i).font(.system(size: 13, weight: .semibold)) }
                 Text(title).font(.system(size: 14, weight: .semibold))
             }
-            .foregroundStyle(filled ? Color.black : Color.white)
+            .foregroundStyle(filled ? Color.white : Theme.ink)
             .frame(maxWidth: .infinity)
             .frame(height: 46)
             .background {
@@ -207,7 +212,7 @@ struct ChipTabs: View {
                     } label: {
                         Text(items[i])
                             .font(.system(size: 13, weight: selection == i ? .semibold : .regular))
-                            .foregroundStyle(selection == i ? Color.black : Color.white.opacity(0.7))
+                            .foregroundStyle(selection == i ? Color.white : Theme.sub)
                             .padding(.horizontal, 14)
                             .frame(height: 34)
                             .background(selection == i ? AnyShapeStyle(Theme.silverGradient) : AnyShapeStyle(Theme.panel2), in: Capsule())
@@ -260,7 +265,7 @@ struct PlayerCardView: View {
                     .font(.system(size: 13, weight: .bold))
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
-                    .background(Color.white.opacity(0.1), in: Capsule())
+                    .background(Theme.ink.opacity(0.07), in: Capsule())
             }
             Image(systemName: card.pos.isPitcher ? "figure.baseball" : "baseball.diamond.bases")
                 .font(.system(size: 34, weight: .light))
@@ -275,11 +280,11 @@ struct PlayerCardView: View {
         .padding(14)
         .frame(width: 168, alignment: .leading)
         .background(
-            LinearGradient(colors: [color.opacity(0.20), Color(white: 0.07)], startPoint: .top, endPoint: .bottom),
+            LinearGradient(colors: [color.opacity(0.16), Color.white], startPoint: .top, endPoint: .bottom),
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(color.opacity(selected ? 1 : 0.4), lineWidth: selected ? 2 : 1))
-        .shadow(color: color.opacity(selected ? 0.35 : 0), radius: 14)
+        .shadow(color: color.opacity(selected ? 0.30 : 0.06), radius: 10, y: 3)
     }
 }
 
@@ -312,8 +317,8 @@ struct PlayerSheet: View {
             .padding(20)
         }
         .background(Theme.bg)
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
         .presentationDetents([.medium, .large])
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 }

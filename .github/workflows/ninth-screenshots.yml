@@ -69,12 +69,12 @@ jobs:
           }
 
           shoot 01-onboarding onboarding
-          shoot 02-school school
+          shoot 02-training school
           shoot 03-home home
-          shoot 04-career career
+          shoot 04-player player
           shoot 05-games games
-          shoot 06-club club
-          shoot 07-menu menu
+          shoot 06-report report
+          shoot 07-career career
           shoot 08-match match
           ls -la shots
 

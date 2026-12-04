@@ -2,33 +2,38 @@ import SwiftUI
 import Observation
 
 enum AppTab: String, CaseIterable {
-    case home, career, games, club, menu
+    case home, player, training, games, career
 
     var title: String {
         switch self {
         case .home: return "홈"
-        case .career: return "커리어"
+        case .player: return "선수"
+        case .training: return "훈련"
         case .games: return "경기"
-        case .club: return "구단"
-        case .menu: return "메뉴"
+        case .career: return "커리어"
         }
     }
 
     var icon: String {
         switch self {
         case .home: return "house"
-        case .career: return "person.text.rectangle"
+        case .player: return "person.crop.square"
+        case .training: return "dumbbell"
         case .games: return "sportscourt"
-        case .club: return "shield"
-        case .menu: return "square.grid.2x2"
+        case .career: return "trophy"
         }
     }
 }
 
+enum AppSheet: String, Identifiable {
+    case club, menu, report, archetype
+    var id: String { rawValue }
+}
+
 enum MatchSpeed: String, CaseIterable {
-    case fast, normal, detail
-    var label: String { self == .fast ? "빠르게" : (self == .normal ? "보통" : "상세") }
-    var delay: UInt64 { self == .fast ? 120_000_000 : (self == .normal ? 650_000_000 : 1_500_000_000) }
+    case detail, normal, fast
+    var label: String { self == .fast ? "빠른 진행" : (self == .normal ? "일반" : "상세") }
+    var delay: UInt64 { self == .fast ? 90_000_000 : (self == .normal ? 650_000_000 : 1_400_000_000) }
 }
 
 /// 관전 중인 경기. 엔진(Match)을 한 타석씩 진행시키고 화면은 그 상태만 그린다.
@@ -68,6 +73,7 @@ final class LiveMatch: Identifiable {
 
     func tick() {
         if match.finished { return }
+        match.promptAll = speed == .detail
         if !autoTactics, let p = match.prompt() {
             prompt = p
             return
@@ -101,12 +107,18 @@ final class GameStore {
     var toast: String? = nil
     var showSplash = true
     var demo = false
+    var sheet: AppSheet? = nil
+    var weekRunning = false
+    /// 주간 진행 중 내 경기에 직접 참여할지
+    var participate = true
+    private var weekStartSeq = 0
+    private var weekDays = 0
     private var toastTask: Task<Void, Never>? = nil
 
     private static var fileURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("ninth-save-v1.json")
+        return dir.appendingPathComponent("ninth-save-v2.json")
     }
 
     init() {
@@ -156,6 +168,14 @@ final class GameStore {
     var career: Career? { save.career }
     var user: Player? { save.user }
     var inOffseason: Bool { save.world.phase == .offseason && save.career != nil }
+
+    var weekText: String {
+        switch save.world.phase {
+        case .regular: return "\(save.world.year) 시즌 · \(min(save.weekNumber, save.weeksInSeason))주차 / \(save.weeksInSeason)주"
+        case .postseason: return "\(save.world.year) 포스트시즌"
+        case .offseason: return "\(save.world.year) 오프시즌"
+        }
+    }
 
     var dateText: String {
         switch save.world.phase {
@@ -220,6 +240,87 @@ final class GameStore {
         if let slot = l.slot { save.finishLeagueGame(res, slot: slot) } else { save.finishSubGame(res) }
         live = nil
         persist()
+        if weekRunning { continueWeek() }
+    }
+
+    // MARK: 주간 진행
+
+    /// 이번 주를 진행한다. 내 경기의 주요 순간에서는 멈춰서 선택을 받는다.
+    func runWeek() {
+        if busy || inOffseason || weekRunning || live != nil { return }
+        weekRunning = true
+        weekStartSeq = save.career?.reportSeq ?? 0
+        weekDays = 0
+        continueWeek()
+    }
+
+    private func userPlays(_ m: Match) -> Bool {
+        for t in [m.away, m.home] {
+            if t.lineup.contains(where: { $0.isUser }) || t.pitchers.contains(where: { $0.isUser }) || t.bullpen.contains(where: { $0.isUser }) { return true }
+        }
+        if case .manager = m.control { return true }
+        return false
+    }
+
+    private func continueWeek() {
+        while weekRunning {
+            let seq = save.career?.reportSeq ?? 0
+            let boundary = weekDays > 0 && save.world.phase == .regular && save.world.day % SaveGame.weekLength == 0
+            if save.career == nil || save.world.phase == .offseason || seq != weekStartSeq || boundary || weekDays >= SaveGame.weekLength {
+                finishWeek()
+                return
+            }
+            weekDays += 1
+            if participate {
+                if let slot = save.userSlot() {
+                    let m = save.world.prepare(slot, control: save.control, record: true)
+                    if userPlays(m) {
+                        let label = slot.postseason ? "포스트시즌" : save.world.leagues[slot.league].name
+                        let l = LiveMatch(match: m, slot: slot, label: label)
+                        l.speed = .fast
+                        live = l
+                        l.start()
+                        return
+                    }
+                } else if let m = save.prepareSubMatch(record: true) {
+                    if userPlays(m) {
+                        let l = LiveMatch(match: m, slot: nil, label: save.subLevelName)
+                        l.speed = .fast
+                        live = l
+                        l.start()
+                        return
+                    }
+                }
+            }
+            save.advanceDay()
+        }
+    }
+
+    private func finishWeek() {
+        weekRunning = false
+        persist()
+        if inOffseason { return }
+        if let c = save.career, c.reportSeq != weekStartSeq, c.lastReport != nil {
+            sheet = .report
+        } else if save.career?.archetypeReady == true {
+            sheet = .archetype
+        }
+    }
+
+    func stopWeek() { weekRunning = false }
+
+    func setPlan(_ i: Int, _ d: Drill) {
+        guard var c = save.career else { return }
+        while c.plan.count < SaveGame.planSlots { c.plan.append(.rest) }
+        if i < c.plan.count { c.plan[i] = d }
+        save.career = c
+        persist()
+    }
+
+    func chooseArchetype(_ a: Archetype) {
+        save.chooseArchetype(a)
+        sheet = nil
+        persist()
     }
 
     /// 여러 날을 이어서 진행. 오프시즌·인생 이벤트가 생기면 멈춘다.
@@ -281,6 +382,7 @@ final class GameStore {
         if screen == "school" {
             for _ in 0..<14 { save.advanceDay() }
             save.career?.pending = nil
+            tab = .training
             return
         }
         // 프로 선수 상태를 바로 만든다
@@ -301,10 +403,11 @@ final class GameStore {
         for _ in 0..<12 { save.advanceDay() }
         save.career?.pending = nil
         switch screen {
-        case "career": tab = .career
+        case "player": tab = .player
+        case "training": tab = .training
         case "games": tab = .games
-        case "club": tab = .club
-        case "menu": tab = .menu
+        case "career": tab = .career
+        case "report": sheet = .report
         case "match":
             watch()
             live?.speed = .fast

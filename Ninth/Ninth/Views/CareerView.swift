@@ -2,17 +2,33 @@ import SwiftUI
 
 struct CareerView: View {
     @Environment(GameStore.self) private var store
+    /// 0 = 선수(프로필·능력치·기록·성장·부상), 1 = 커리어(계약·관계·타임라인)
+    var mode = 0
     @State private var tab = 0
 
-    private let tabs = ["개요", "능력치", "기록", "성장", "계약", "부상", "인간관계", "타임라인"]
+    private var tabs: [String] { mode == 0 ? ["프로필", "능력치", "기록", "성장", "부상"] : ["계약", "인간관계", "타임라인"] }
+    private var pages: [Int] { mode == 0 ? [0, 1, 2, 3, 5] : [4, 6, 7] }
 
     var body: some View {
         if let c = store.career, let u = store.user {
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(u.name).font(.system(size: 26, weight: .bold))
-                    Text("\(c.generation)세대 · \(u.age)세 · \(u.pos.label) · \(u.throwsHand.arm)\(u.bats.bat)")
-                        .font(.system(size: 13)).foregroundStyle(Theme.sub)
+                HStack(spacing: 12) {
+                    if mode == 0 {
+                        AvatarView(hue: u.teamID.map { store.save.world.teams[$0].hue } ?? 0.42, label: u.pos.short, size: 58)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(mode == 0 ? u.name : "커리어").font(.system(size: 26, weight: .bold))
+                        Text("\(c.generation)세대 · \(u.age)세 · \(u.pos.label) · \(u.throwsHand.arm)\(u.bats.bat)")
+                            .font(.system(size: 13)).foregroundStyle(Theme.sub)
+                    }
+                    Spacer(minLength: 0)
+                    if mode == 1 {
+                        Button { store.sheet = .menu } label: {
+                            Label("메뉴", systemImage: "square.grid.2x2").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.navy)
+                                .padding(.horizontal, 12).frame(height: 34).background(Theme.panel, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
@@ -24,7 +40,7 @@ struct CareerView: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        switch tab {
+                        switch pages[min(tab, pages.count - 1)] {
                         case 0: overview(c, u)
                         case 1: attributes(u)
                         case 2: records(c, u)
@@ -181,25 +197,20 @@ struct CareerView: View {
                 Text("현역에서 물러났습니다. 지도자 능력치는 시즌을 치르며 성장합니다.").font(.system(size: 13)).foregroundStyle(Theme.sub)
             }
         } else {
-            Panel(title: "훈련 계획", trailing: "매주 자동 적용") {
-                Text("훈련 종류").font(.system(size: 12)).foregroundStyle(Theme.sub)
-                FlowButtons(items: TrainFocus.options(pitcher: u.isPitcher).map { $0.label },
-                            selected: TrainFocus.options(pitcher: u.isPitcher).firstIndex(of: c.focus) ?? 0) { i in
-                    store.save.career?.focus = TrainFocus.options(pitcher: u.isPitcher)[i]
-                    store.persist()
+            Panel(title: "성장 방향") {
+                if let a = c.archetype {
+                    Text(a.label).font(.system(size: 16, weight: .bold))
+                    Text(a.note).font(.system(size: 12)).foregroundStyle(Theme.sub)
+                } else if c.archetypeReady {
+                    SolidButton(title: "성장 방향 선택", icon: "arrow.triangle.branch") { store.sheet = .archetype }
+                } else {
+                    Text("종합 능력치가 52를 넘으면 성장 방향을 고를 수 있습니다.").font(.system(size: 13)).foregroundStyle(Theme.sub)
                 }
-                Text("훈련 강도").font(.system(size: 12)).foregroundStyle(Theme.sub)
-                FlowButtons(items: Intensity.allCases.map { $0.label }, selected: Intensity.allCases.firstIndex(of: c.intensity) ?? 2) { i in
-                    store.save.career?.intensity = Intensity.allCases[i]
-                    store.persist()
-                }
-                Text("강하게 훈련하면 빨리 크지만 피로가 쌓이고, 피로가 높으면 경기력이 떨어지고 부상 위험이 커집니다.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.dim)
                 if !c.weekNote.isEmpty { Text("최근: " + c.weekNote).font(.system(size: 12)).foregroundStyle(Theme.sub) }
-                if c.trainerWeeks > 0 { Chip(text: "개인 트레이너 \(c.trainerWeeks)주 남음", color: Theme.good) }
+                SolidButton(title: "훈련 계획 짜기", icon: "dumbbell", filled: false) { store.tab = .training }
             }
             Panel(title: "종합 능력치 변화") {
-                OvrChart(values: u.ovrLog + [u.ovr])
+                OvrChart(values: c.ovrHistory.count > 1 ? c.ovrHistory : u.ovrLog + [u.ovr])
                     .frame(height: 120)
                 Text(coachNotes(u)[0]).font(.system(size: 12)).foregroundStyle(Theme.sub)
                 Text("전성기 예상: \(u.growth.peakAge)세 전후 (\(u.growth.label))").font(.system(size: 12)).foregroundStyle(Theme.sub)
@@ -389,7 +400,7 @@ struct FlowButtons: View {
                 } label: {
                     Text(items[i])
                         .font(.system(size: 13, weight: selected == i ? .semibold : .regular))
-                        .foregroundStyle(selected == i ? Color.black : Color.white.opacity(0.8))
+                        .foregroundStyle(selected == i ? Color.white : Theme.sub)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
                         .background(selected == i ? AnyShapeStyle(Theme.silverGradient) : AnyShapeStyle(Theme.panel2),
@@ -421,9 +432,9 @@ struct OvrChart: View {
                         if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
                     }
                 }
-                .stroke(Theme.silverGradient, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 if let last = values.last {
-                    Circle().fill(.white).frame(width: 7, height: 7)
+                    Circle().fill(Theme.accent).frame(width: 7, height: 7)
                         .position(x: CGFloat(values.count - 1) * stepX, y: geo.size.height * CGFloat(1 - (last - lo) / span))
                 }
             }

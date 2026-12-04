@@ -9,7 +9,7 @@ struct NinthApp: App {
         WindowGroup {
             RootView()
                 .environment(store)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .active { store.persist() }
                 }

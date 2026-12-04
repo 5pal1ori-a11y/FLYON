@@ -168,11 +168,11 @@ struct ClubView: View {
             HStack(spacing: 8) {
                 Text(tag).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.dim).frame(width: 26, alignment: .leading)
                 Text(p.pos.short).font(.system(size: 10, weight: .bold)).frame(width: 26).padding(.vertical, 3)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+                    .background(Theme.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(p.name)
                         .font(.system(size: 13, weight: p.isUser || swapFirst == p.id ? .bold : .regular))
-                        .foregroundStyle(swapFirst == p.id ? Theme.gold : (p.isUser ? Theme.accent : .white))
+                        .foregroundStyle(swapFirst == p.id ? Theme.gold : (p.isUser ? Theme.accent : Theme.ink))
                         .lineLimit(1)
                     Text("\(p.age)세 · " + stat).font(.system(size: 10)).foregroundStyle(Theme.dim).lineLimit(1)
                 }

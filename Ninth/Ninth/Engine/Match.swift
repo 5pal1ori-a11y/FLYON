@@ -52,6 +52,7 @@ struct MatchRules {
     var maxInnings: Int
     var allowTies: Bool
     var parkHR: Double
+    var postseason = false
     init(maxInnings: Int = 12, allowTies: Bool = true, parkHR: Double = 1.0) {
         self.maxInnings = maxInnings
         self.allowTies = allowTies
@@ -61,14 +62,15 @@ struct MatchRules {
         maxInnings = postseason ? 18 : l.maxInnings
         allowTies = postseason ? false : l.allowTies
         parkHR = l.parkHR
+        self.postseason = postseason
     }
 }
 
 enum Tactic: String, CaseIterable, Identifiable {
     // 타격
-    case swing, aggressive, patient, powerSwing, contactSwing, sacBunt, steal
+    case swing, aggressive, patient, powerSwing, contactSwing, sitFastball, sitBreaking, sacBunt, steal
     // 투구·수비
-    case pitch, attack, nibble, toContact, intentionalWalk, infieldIn, noDoubles, changePitcher
+    case pitch, attack, nibble, toContact, fastball, breakingBall, intentionalWalk, infieldIn, noDoubles, changePitcher
 
     var id: String { rawValue }
 
@@ -79,6 +81,10 @@ enum Tactic: String, CaseIterable, Identifiable {
         case .patient: return "신중한 타격"
         case .powerSwing: return "장타 노림"
         case .contactSwing: return "컨택 중심"
+        case .sitFastball: return "직구 노림"
+        case .sitBreaking: return "변화구 노림"
+        case .fastball: return "직구 위주"
+        case .breakingBall: return "변화구 위주"
         case .sacBunt: return "희생 번트"
         case .steal: return "도루"
         case .pitch: return "평소대로"
@@ -99,6 +105,10 @@ enum Tactic: String, CaseIterable, Identifiable {
         case .patient: return "볼넷↑ 장타↓"
         case .powerSwing: return "홈런↑ 삼진↑"
         case .contactSwing: return "삼진↓ 홈런↓"
+        case .sitFastball: return "맞으면 장타, 빗나가면 삼진"
+        case .sitBreaking: return "변화구가 많은 투수에게"
+        case .fastball: return "구속으로 누른다 · 장타 위험"
+        case .breakingBall: return "삼진↑ 볼넷↑ · 변화구 숙련도"
         case .sacBunt: return "아웃 하나로 주자 진루"
         case .steal: return "1루 주자가 2루를 노린다"
         case .attack: return "볼넷↓ 장타 위험↑"
@@ -229,6 +239,8 @@ struct Match {
     var battingTeamID: Int { top ? away.teamID : home.teamID }
     var fieldingTeamID: Int { top ? home.teamID : away.teamID }
 
+    /// 상세 진행: 모든 타석에서 선택
+    var promptAll = false
     private var closeLate: Bool { inning >= 7 && abs(away.runs - home.runs) <= 2 }
     private var risp: Bool { bases[1] != nil || bases[2] != nil }
 
@@ -245,15 +257,20 @@ struct Match {
         case .none:
             return nil
         case .player(let pid):
-            if b.pid == pid {
-                var opts: [Tactic] = [.swing, .aggressive, .patient, .powerSwing, .contactSwing]
+            let big = risp || closeLate || rules.postseason
+            if b.pid == pid && (promptAll || big) {
+                var opts: [Tactic] = [.swing, .aggressive, .patient, .powerSwing, .contactSwing, .sitFastball, .sitBreaking]
                 if canBunt { opts.append(.sacBunt) }
-                return MatchPrompt(title: "내 타석", detail: "\(situation) · 상대 투수 \(p.name)", options: opts, batting: true)
+                let title = bases[0] != nil && bases[1] != nil && bases[2] != nil ? "만루 찬스" : (risp ? "득점권 찬스" : (closeLate ? "승부처 타석" : "내 타석"))
+                let mix = p.brk > p.vel + 6 ? "변화구가 좋은 투수" : (p.vel > p.brk + 6 ? "직구가 좋은 투수" : "구종이 고른 투수")
+                return MatchPrompt(title: title, detail: "\(situation) · 상대 \(p.name) (\(mix))", options: opts, batting: true)
             }
-            if p.pid == pid && (risp || closeLate) {
-                var opts: [Tactic] = [.pitch, .attack, .nibble, .toContact]
+            if p.pid == pid && (promptAll || big) {
+                var opts: [Tactic] = [.pitch, .attack, .nibble, .toContact, .fastball, .breakingBall]
                 if bases[0] == nil && risp { opts.append(.intentionalWalk) }
-                return MatchPrompt(title: "위기 상황", detail: "\(situation) · 타자 \(b.name)", options: opts, batting: false)
+                let note = Double(p.pitches) > p.limit ? " · \(p.pitches)구, 지쳤다" : " · \(p.pitches)구"
+                let kind = b.pow > b.con + 8 ? "장타자" : (b.con > b.pow + 8 ? "교타자" : "균형 잡힌 타자")
+                return MatchPrompt(title: risp ? "위기 상황" : "승부처", detail: "\(situation) · 타자 \(b.name) (\(kind))\(note)", options: opts, batting: false)
             }
             return nil
         case .manager(let tid):
@@ -288,7 +305,7 @@ struct Match {
 
         if let t = tactic {
             switch t {
-            case .swing, .aggressive, .patient, .powerSwing, .contactSwing, .sacBunt, .steal:
+            case .swing, .aggressive, .patient, .powerSwing, .contactSwing, .sitFastball, .sitBreaking, .sacBunt, .steal:
                 batTactic = t
                 userBats = true
             default:
@@ -557,6 +574,22 @@ struct Match {
             case .powerSwing: pHR *= 1.36; pK *= 1.26; babip -= 0.018
             case .contactSwing: pK *= 0.74; pHR *= 0.58; babip += 0.014
             default: break
+            }
+            // 구종 선택과 노림수 (유저가 고를 때만 쓰인다)
+            var fbShare = clamp(0.55 + (p.vel - p.brk) / 120, 0.30, 0.78)
+            if pitTactic == .fastball {
+                fbShare = 0.88
+                let edge = (vel - brk) / 50
+                pK *= clamp(1.0 + edge * 0.10, 0.85, 1.15); pBB *= 0.85; pHR *= clamp(1.12 - edge * 0.12, 0.95, 1.30); pitchAdj -= 0.3
+            } else if pitTactic == .breakingBall {
+                fbShare = 0.14
+                let edge = (brk - vel) / 50
+                pK *= clamp(1.10 + edge * 0.14, 0.92, 1.30); pBB *= 1.18; pHR *= clamp(0.90 - edge * 0.10, 0.70, 1.10); pitchAdj += 0.5
+            }
+            if batTactic == .sitFastball || batTactic == .sitBreaking {
+                let isFB = rng.chance(fbShare)
+                let right = isFB == (batTactic == .sitFastball)
+                if right { babip += 0.040; pHR *= 1.30; pK *= 0.82 } else { pK *= 1.32; babip -= 0.022; pHR *= 0.80 }
             }
             switch pitTactic {
             case .attack: pBB *= 0.70; pHR *= 1.15; pK *= 1.04

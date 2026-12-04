@@ -143,9 +143,9 @@ struct BoxScoreSheet: View {
             .padding(20)
         }
         .background(Theme.bg)
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
         .presentationDetents([.large])
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 
     private func rows(_ title: String, _ list: [BoxRow]) -> some View {
@@ -153,7 +153,7 @@ struct BoxScoreSheet: View {
             ForEach(Array(list.enumerated()), id: \.offset) { _, r in
                 HStack(spacing: 8) {
                     Text(r.pos).font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.dim).frame(width: 28, alignment: .leading)
-                    Text(r.name).font(.system(size: 13, weight: r.user ? .bold : .regular)).foregroundStyle(r.user ? Theme.gold : .white).lineLimit(1)
+                    Text(r.name).font(.system(size: 13, weight: r.user ? .bold : .regular)).foregroundStyle(r.user ? Theme.gold : Theme.ink).lineLimit(1)
                     Spacer(minLength: 6)
                     Text(r.text).font(.system(size: 12)).foregroundStyle(Theme.sub).lineLimit(1).minimumScaleFactor(0.7)
                 }

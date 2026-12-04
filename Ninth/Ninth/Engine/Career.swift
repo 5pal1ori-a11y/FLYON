@@ -233,6 +233,15 @@ struct Career: Codable {
     var milestones: [String] = []
     var weekNote = ""
     var seq = 0
+    // 주간 육성
+    var plan: [Drill] = []
+    var archetype: Archetype? = nil
+    var archetypeOffered = false
+    var archetypeReady = false
+    var reportSeq = 0
+    var weekLine = StatLine()
+    var lastReport: WeekReport? = nil
+    var ovrHistory: [Double] = []
 }
 
 struct SaveGame: Codable {
@@ -336,6 +345,7 @@ struct SaveGame: Codable {
         cards.removeAll { $0.id == card.id }
         var c = Career(pid: p.id, generation: generations.count + 1, school: school)
         c.schoolEdge = rng.range(-2, 3)
+        c.plan = Drill.defaultPlan(pitcher: card.pos.isPitcher)
         c.fans = card.trait == "스타성" ? 25 : 8
         if let prev = generations.last {
             c.fans += 6
@@ -584,6 +594,7 @@ struct SaveGame: Codable {
         for side in [res.away, res.home] {
             if let b = side.lineup.first(where: { $0.pid == pid }) {
                 played = true
+                c.weekLine.add(b.line)
                 if b.line.h >= 2 || b.line.hr >= 1 { delta += 3 } else if b.line.h == 0 && b.line.ab >= 3 { delta -= 2 }
                 if b.line.hr >= 1 { c.fans += pro ? 0.5 : 0.15 }
                 // 경기 경험 → 소폭 성장
@@ -594,6 +605,7 @@ struct SaveGame: Codable {
             }
             if let m = side.pitchers.first(where: { $0.pid == pid }) {
                 played = true
+                c.weekLine.add(m.line)
                 if m.isStarter {
                     if m.line.er <= 2 && m.line.outs >= 15 { delta += 4 } else if m.line.er >= 5 { delta -= 4 }
                 } else {
@@ -644,11 +656,10 @@ struct SaveGame: Codable {
         if let c = career, c.stage != .staff {
             // 훈련 부하·자신감 회귀
             var p = world.players[c.pid]
-            p.fatigue = clamp(p.fatigue + c.intensity.load, 0, 100)
             p.confidence += (50 - p.confidence) * 0.03
             world.players[c.pid] = p
             if wasRegular && world.day % 6 == 0 {
-                weeklyTraining()
+                runWeeklyTraining()
                 reviewRoster()
             }
         }
@@ -656,78 +667,6 @@ struct SaveGame: Codable {
     }
 
     // MARK: 훈련·성장
-
-    private mutating func weeklyTraining() {
-        guard var c = career else { return }
-        var p = world.players[c.pid]
-        if p.injury != nil {
-            c.weekNote = "부상 재활 중 — 훈련을 쉬었습니다."
-            career = c
-            return
-        }
-        let peak = p.growth.peakAge
-        var ageF = 1.0
-        if p.age > peak + 4 { ageF = 0.2 } else if p.age > peak { ageF = 0.45 }
-        switch p.growth {
-        case .early: ageF *= p.age <= 21 ? 1.25 : 0.85
-        case .late: ageF *= p.age <= 23 ? 0.8 : 1.2
-        case .balanced: break
-        }
-        let coach = p.teamID.map { world.teams[$0].coachRating + world.teams[$0].facility * 0.2 } ?? (50 + c.schoolEdge * 4)
-        let gapF = clamp((p.hidden.potential - p.ovr) / 12, 0.12, 1.2)
-        let fatigueF = p.fatigue > 70 ? 0.55 : (p.fatigue > 50 ? 0.8 : 1.0)
-        let trainer = c.trainerWeeks > 0 ? 1.2 : 1.0
-        let g = 0.62 * c.intensity.gain * ageF * (0.6 + p.hidden.trainEff / 125) * (0.8 + p[.diligence] / 250)
-            * (0.8 + coach / 300) * gapF * fatigueF * trainer
-        let before = p.ovr
-        let focus = c.focus.attrs
-        var names: [String] = []
-        if c.focus == .mental {
-            for k in focus { p[k] += g * 1.6 }
-            for k in p.relevantAttrs { p[k] += g * 0.2 }
-            names = ["멘탈"]
-        } else if focus.isEmpty {
-            for k in p.relevantAttrs { p[k] += g * 0.62 }
-            names = ["전 능력치"]
-        } else {
-            for k in focus { p[k] += g * (k == .durability ? 0.8 : 1.5) }
-            for k in p.relevantAttrs where !focus.contains(k) { p[k] += g * 0.28 }
-            names = focus.prefix(3).map { $0.label }
-        }
-        if let alt = p.altPos {
-            p.altProf = min(100, p.altProf + 5 * c.intensity.gain)
-            if p.altProf >= 100 {
-                let old = p.pos
-                p.pos = alt
-                p.altPos = nil
-                p.altProf = 0
-                world.players[c.pid] = p
-                career = c
-                mark("\(old.label)에서 \(alt.label)(으)로 포지션을 바꿨습니다.")
-                c = career ?? c
-                if let tid = p.teamID { world.autoLineup(tid) }
-            }
-        }
-        // 과부하 → 부상 위험
-        if p.fatigue > 78 {
-            var r = SeededRNG(seed: SeededRNG.mix(world.seed, UInt64(world.year), UInt64(world.day), 6060))
-            if r.chance(0.10 + p.hidden.injuryProne / 500) {
-                let days = r.int(6, 20)
-                p.injury = Injury(name: "과훈련 근육 손상", daysLeft: days, severity: 1, total: days)
-                p.injuryLog.append("\(world.year)년 과훈련 근육 손상 (\(days)일)")
-            }
-        }
-        if c.trainerWeeks > 0 { c.trainerWeeks -= 1 }
-        c.chem += (50 + p[.teamwork] * 0.3 - c.chem) * 0.04
-        c.weekNote = "\(c.intensity.label) · \(names.joined(separator: "·")) 훈련 → 종합 \(String(format: "%+.2f", p.ovr - before))"
-        world.players[c.pid] = p
-        // 인생 이벤트
-        if c.pending == nil {
-            var r = SeededRNG(seed: SeededRNG.mix(world.seed, UInt64(world.year), UInt64(world.day), 7070))
-            if r.chance(0.3) { c.pending = SaveGame.rollEvent(p, c, rng: &r) }
-        }
-        career = c
-    }
 
     /// 포지션 전환 훈련 시작(투수↔야수 전환은 지원하지 않는다)
     mutating func startPositionChange(_ pos: Position) {
@@ -795,6 +734,15 @@ struct SaveGame: Codable {
             LifeEvent(key: "pain", title: "가벼운 통증", body: "몸 한쪽이 묵직합니다. 참고 뛸 수는 있습니다.", a: "참고 뛴다 (신뢰↑ 부상 위험)", b: "보고하고 쉰다 (피로↓↓ 신뢰↓)"),
             LifeEvent(key: "coach", title: "감독 면담", body: "감독이 최근 역할에 대해 이야기를 꺼냅니다.", a: "팀이 원하는 역할을 받아들인다 (신뢰↑)", b: "더 많은 기회를 요구한다 (자신감↑ 신뢰 변동)")
         ]
+        pool.append(LifeEvent(key: "special", title: "코치의 특별 훈련", body: "코치가 일주일 동안 따로 봐 주겠다고 합니다. 힘들지만 얻는 게 많습니다.", a: "받아들인다 (핵심 능력↑ 피로↑↑)", b: "지금 계획대로 간다"))
+        if c.stage == .highSchool || c.stage == .college || c.stage == .independent {
+            pool.append(LifeEvent(key: "scout", title: "스카우트가 왔다", body: "프로 스카우트가 이번 주 경기를 보러 온다는 소문입니다.", a: "평소처럼 준비한다 (정신력↑)", b: "보여 주려고 무리한다 (자신감↑ 피로↑)"))
+            pool.append(LifeEvent(key: "starter", title: "주전 기회", body: "감독이 다음 경기 중요한 역할을 맡기겠다고 합니다.", a: "맡겠다고 한다 (신뢰↑ 자신감↑)", b: "아직 이르다고 한다 (성실성↑)"))
+        }
+        if c.stage == .pro {
+            pool.append(LifeEvent(key: "press", title: "언론의 비판", body: "최근 경기력을 두고 비판 기사가 나왔습니다.", a: "훈련으로 답한다 (승부욕↑ 피로↑)", b: "신경 쓰지 않는다 (정신력↑ 팬↓)"))
+            pool.append(LifeEvent(key: "mate", title: "동료와의 갈등", body: "작전 실수를 두고 동료와 말다툼이 있었습니다.", a: "먼저 사과한다 (동료↑ 팀워크↑)", b: "할 말은 한다 (자신감↑ 동료↓)"))
+        }
         if p.age >= 26 {
             pool.append(LifeEvent(key: "mentor", title: "후배의 부탁", body: "후배가 조언을 구합니다.", a: "시간을 내 돕는다 (리더십↑ 동료↑)", b: "내 훈련이 먼저다"))
         }
@@ -848,6 +796,16 @@ struct SaveGame: Codable {
         case ("ad", false): c.trust += 3; note = "야구에 집중하는 모습이 좋은 평가를 받았습니다."
         case ("family", true): p.confidence += 6; note = "힘이 납니다."
         case ("family", false): p[.diligence] += 1; note = "루틴을 지켰습니다."
+        case ("special", true): for k in p.coreAttrs { p[k] += 0.35 }; p.fatigue += 22; c.trust += 3; note = "특별 훈련을 버텨 냈습니다. 핵심 능력이 올랐습니다."
+        case ("special", false): c.trust -= 1; note = "내 계획대로 훈련했습니다."
+        case ("scout", true): p[.mental] += 1.0; c.fans += 1; note = "차분하게 준비했습니다."
+        case ("scout", false): p.confidence += 5; p.fatigue += 12; note = "의욕이 넘칩니다. 몸은 조금 무겁습니다."
+        case ("starter", true): c.trust += 6; p.confidence += 4; note = "감독이 믿고 맡겼습니다."
+        case ("starter", false): p[.diligence] += 1; c.trust -= 2; note = "기본기를 더 다지기로 했습니다."
+        case ("press", true): p[.drive] += 1.2; p.fatigue += 10; for k in tech { p[k] += 0.3 }; note = "묵묵히 훈련량을 늘렸습니다."
+        case ("press", false): p[.mental] += 1.2; c.fans -= 2; note = "흔들리지 않았습니다."
+        case ("mate", true): c.chem += 8; p[.teamwork] += 1.2; note = "동료와 다시 가까워졌습니다."
+        case ("mate", false): p.confidence += 3; c.chem -= 6; note = "분위기가 서먹해졌습니다."
         default: break
         }
         p.fatigue = clamp(p.fatigue, 0, 100)

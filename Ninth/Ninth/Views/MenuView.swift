@@ -70,7 +70,7 @@ struct MenuView: View {
         .sheet(item: $route) { r in
             MenuDetail(route: r)
                 .environment(store)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(.light)
         }
     }
 }
@@ -112,7 +112,7 @@ struct MenuDetail: View {
         }
         .scrollIndicators(.hidden)
         .background(Theme.bg)
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
     }
 
     // MARK: 카드

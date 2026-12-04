@@ -28,7 +28,7 @@ struct MatchView: View {
 
             if let p = live.prompt, !m.finished { promptCard(p) }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
     }
 
     private func topBar(_ m: Match) -> some View {
@@ -42,7 +42,8 @@ struct MatchView: View {
                 .font(.system(size: 13, weight: .bold))
                 .padding(.horizontal, 12)
                 .frame(height: 30)
-                .background(m.finished ? Theme.panel2 : Theme.bad.opacity(0.85), in: Capsule())
+                .foregroundStyle(m.finished ? Theme.ink : Color.white)
+                .background(m.finished ? Theme.panel2 : Theme.bad.opacity(0.9), in: Capsule())
         }
     }
 
@@ -50,17 +51,17 @@ struct MatchView: View {
         let mask = m.finished ? 0 : m.basesMask
         return VStack(spacing: 10) {
             ZStack {
-                DiamondShape().stroke(Color.white.opacity(0.18), lineWidth: 1.5).frame(width: 84, height: 84)
+                DiamondShape().stroke(Theme.ink.opacity(0.18), lineWidth: 1.5).frame(width: 84, height: 84)
                 base(on: mask & 2 != 0).offset(y: -42)
                 base(on: mask & 4 != 0).offset(x: -42)
                 base(on: mask & 1 != 0).offset(x: 42)
-                HomePlateShape().fill(Color.white.opacity(0.5)).frame(width: 13, height: 13).offset(y: 42)
+                HomePlateShape().fill(Theme.ink.opacity(0.5)).frame(width: 13, height: 13).offset(y: 42)
             }
             .frame(width: 110, height: 100)
             HStack(spacing: 6) {
                 Text("OUT").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.dim)
                 ForEach(0..<3, id: \.self) { i in
-                    Circle().fill(i < (m.finished ? 0 : m.outs) ? Theme.bad : Color.white.opacity(0.14)).frame(width: 10, height: 10)
+                    Circle().fill(i < (m.finished ? 0 : m.outs) ? Theme.bad : Theme.ink.opacity(0.14)).frame(width: 10, height: 10)
                 }
             }
         }
@@ -70,7 +71,7 @@ struct MatchView: View {
 
     private func base(on: Bool) -> some View {
         Rectangle()
-            .fill(on ? Theme.gold : Color(white: 0.2))
+            .fill(on ? Theme.gold : Color(white: 0.84))
             .frame(width: 17, height: 17)
             .rotationEffect(.degrees(45))
             .shadow(color: on ? Theme.gold.opacity(0.8) : .clear, radius: 6)
@@ -107,11 +108,11 @@ struct MatchView: View {
                 ForEach(recent) { e in
                     HStack(alignment: .top, spacing: 8) {
                         Rectangle()
-                            .fill(e.runs > 0 ? Theme.gold : (e.kind == .inningStart ? Theme.accent : (e.user ? Theme.silver : Color.white.opacity(0.15))))
+                            .fill(e.runs > 0 ? Theme.gold : (e.kind == .inningStart ? Theme.accent : (e.user ? Theme.silver : Theme.ink.opacity(0.15))))
                             .frame(width: 3)
                         Text(e.text)
                             .font(.system(size: 13, weight: e.runs > 0 || e.kind == .inningStart || e.kind == .gameEnd ? .semibold : .regular))
-                            .foregroundStyle(e.kind == .inningStart ? Theme.accent : (e.runs > 0 ? Theme.gold : Color.white.opacity(0.9)))
+                            .foregroundStyle(e.kind == .inningStart ? Theme.accent : (e.runs > 0 ? Theme.gold : Theme.ink.opacity(0.9)))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -133,7 +134,7 @@ struct MatchView: View {
                     } label: {
                         Text(s.label)
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(live.speed == s && !live.paused ? Color.black : Color.white.opacity(0.8))
+                            .foregroundStyle(live.speed == s && !live.paused ? Color.white : Theme.sub)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
                             .background(live.speed == s && !live.paused ? AnyShapeStyle(Theme.silverGradient) : AnyShapeStyle(Theme.panel2),
@@ -160,7 +161,7 @@ struct MatchView: View {
                         Image(systemName: live.autoTactics ? "checkmark.square.fill" : "square")
                         Text("작전 자동").font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundStyle(live.autoTactics ? Theme.good : Color.white.opacity(0.8))
+                    .foregroundStyle(live.autoTactics ? Theme.good : Theme.ink.opacity(0.8))
                     .frame(maxWidth: .infinity)
                     .frame(height: 38)
                     .background(Theme.panel2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -184,10 +185,35 @@ struct MatchView: View {
 
     private func finishedBar(_ m: Match) -> some View {
         VStack(spacing: 8) {
+            if let mine = myLine(m) {
+                HStack(spacing: 8) {
+                    Chip(text: "오늘 내 기록", color: Theme.accent)
+                    Text(mine).font(.system(size: 14, weight: .bold))
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .panel(12)
+            }
             Text("기록은 경기 종료 시점에 공식 확정됩니다 · 엔진 v\(Match.engineVersion)")
                 .font(.system(size: 11)).foregroundStyle(Theme.dim)
             SolidButton(title: "확인", icon: "checkmark") { store.closeLive() }
         }
+    }
+
+    private func myLine(_ m: Match) -> String? {
+        for t in [m.away, m.home] {
+            if let p = t.pitchers.first(where: { $0.isUser }) {
+                return "\(p.line.outs / 3).\(p.line.outs % 3)이닝 \(p.line.er)자책 \(p.line.soa)탈삼진"
+            }
+            if let b = t.lineup.first(where: { $0.isUser }) {
+                var s = "\(b.line.ab)타수 \(b.line.h)안타"
+                if b.line.hr > 0 { s += " \(b.line.hr)홈런" }
+                if b.line.rbi > 0 { s += " \(b.line.rbi)타점" }
+                if b.line.bb > 0 { s += " \(b.line.bb)볼넷" }
+                return s
+            }
+        }
+        return nil
     }
 
     private func promptCard(_ p: MatchPrompt) -> some View {
@@ -210,12 +236,12 @@ struct MatchView: View {
                     Button {
                         live.choose(t)
                     } label: {
-                        VStack(spacing: 3) {
-                            Text(t.label).font(.system(size: 14, weight: .semibold))
+                        VStack(spacing: 2) {
+                            Text(t.label).font(.system(size: 13, weight: .semibold))
                             Text(t.hint).font(.system(size: 10)).foregroundStyle(Theme.sub).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity)
-                        .frame(height: 50)
+                        .frame(height: 44)
                         .background(Theme.panel2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
@@ -223,9 +249,9 @@ struct MatchView: View {
             }
         }
         .padding(16)
-        .background(Color(white: 0.1), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Theme.ink.opacity(0.18), radius: 18, y: -2)
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Theme.gold.opacity(0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.7), radius: 24, y: -4)
         .padding(.horizontal, 10)
         .padding(.bottom, 6)
     }
@@ -292,12 +318,12 @@ struct LineScore: View {
             ForEach(cells.indices, id: \.self) { i in
                 Text(cells[i])
                     .font(.system(size: head ? 10 : 13, weight: head ? .regular : .medium, design: .rounded))
-                    .foregroundStyle(head ? Theme.dim : Color.white.opacity(0.85))
+                    .foregroundStyle(head ? Theme.dim : Theme.ink.opacity(0.85))
                     .frame(maxWidth: .infinity)
             }
             Text(r)
                 .font(.system(size: head ? 10 : 15, weight: .heavy, design: .rounded))
-                .foregroundStyle(head ? Theme.dim : (lead ? Theme.gold : Color.white))
+                .foregroundStyle(head ? Theme.dim : (lead ? Theme.gold : Theme.ink))
                 .frame(width: 28)
             Text(h).font(.system(size: head ? 10 : 12, design: .rounded)).foregroundStyle(head ? Theme.dim : Theme.sub).frame(width: 22)
             Text(e).font(.system(size: head ? 10 : 12, design: .rounded)).foregroundStyle(head ? Theme.dim : Theme.sub).frame(width: 22)
