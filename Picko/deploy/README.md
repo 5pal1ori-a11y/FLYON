@@ -21,7 +21,8 @@ npx wrangler secret put DATABASE_URL
 |---|---|
 | `DATABASE_URL`, `JWT_SECRET` | 설정됨 |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | 미설정 — 넣으면 다음 시작 때 관리자 계정이 만들어진다 |
-| `COUPANG_ACCESS_KEY`, `COUPANG_SECRET_KEY`, `COUPANG_SUB_ID` | 미설정 — 없으면 상품 검색은 '공급처 연결 대기' |
+| `ADPICK_KEY` | 설정됨 — 애드픽 비즈 제휴몰 검색 |
+| `COUPANG_ACCESS_KEY`, `COUPANG_SECRET_KEY`, `COUPANG_SUB_ID` | 미설정 — 쿠팡 상품은 나오지 않음 |
 | `APPLE_*`, `APNS_*` | 미설정 — Apple 로그인 폐기·푸시 불가 |
 
 ## 새 버전 올리기

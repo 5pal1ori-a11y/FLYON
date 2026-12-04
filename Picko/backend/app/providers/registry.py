@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import cache
 from ..config import get_settings
 from ..models import Provider, ProviderSyncLog
+from .adpick import AdpickProvider
 from .base import DataPolicy, ProviderAdapter, ProviderError, ProviderNotConfigured, RawOffer, SearchQuery
 from .coupang import CoupangPartnersProvider
 from .mock import MockProvider
@@ -21,7 +22,7 @@ _adapters: dict[str, ProviderAdapter] | None = None
 def adapters() -> dict[str, ProviderAdapter]:
     global _adapters
     if _adapters is None:
-        items: list[ProviderAdapter] = [CoupangPartnersProvider()]
+        items: list[ProviderAdapter] = [CoupangPartnersProvider(), AdpickProvider()]
         if get_settings().mock_allowed:
             items.append(MockProvider())
         _adapters = {a.code: a for a in items}

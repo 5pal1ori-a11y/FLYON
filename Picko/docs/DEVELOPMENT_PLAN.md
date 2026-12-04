@@ -60,7 +60,7 @@
 
 ## 서버 배포 상태
 
-COMPLETE — `https://picko-api.tyopal18.workers.dev` (Cloudflare Worker + Container, DB 는 Supabase 의 `picko` 스키마). 절차는 `Picko/deploy/README.md`. 공급처 키가 없어 상품 검색은 '공급처 연결 대기'로 응답한다. 관리자 계정·Apple 로그인·푸시 키는 아직 넣지 않았다.
+COMPLETE — `https://picko-api.tyopal18.workers.dev` (Cloudflare Worker + Container, DB 는 Supabase 의 `picko` 스키마). 절차는 `Picko/deploy/README.md`. 상품은 애드픽 비즈 제휴몰(11번가·SSG·하이마트·GS SHOP)에서 실제로 검색된다(호출 한도 때문에 새 검색어는 분당 약 3회). 쿠팡은 키가 없어 연결 대기. 관리자 계정·Apple 로그인·푸시 키는 아직 넣지 않았다.
 
 ## 사용자가 제공해야 하는 것
 

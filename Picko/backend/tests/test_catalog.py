@@ -212,3 +212,53 @@ async def test_coupang_search_normalizes_and_handles_errors(monkeypatch):
     finally:
         monkeypatch.undo()
         get_settings.cache_clear()
+
+
+@respx.mock
+async def test_adpick_searches_each_mall_and_normalizes(monkeypatch):
+    from app.providers.adpick import AdpickProvider
+
+    monkeypatch.setenv("ADPICK_KEY", "TESTKEY")
+    monkeypatch.setenv("ADPICK_MALLS", "11번가,SSG,이마트몰,없는몰")
+    get_settings.cache_clear()
+    try:
+        provider = AdpickProvider()
+        assert provider.configured
+        respx.get("https://biz.adpick.co.kr/api/TESTKEY/malls").mock(return_value=httpx.Response(200, json={"success": True, "data": [
+            {"cp_code": "m11", "name": "11번가"}, {"cp_code": "mssg", "name": "SSG"}, {"cp_code": "memart", "name": "이마트몰"}, {"cp_code": "mtrip", "name": "여행사"}]}))
+
+        def answer(request):
+            q, mall = request.url.params["q"], request.url.params["cp_code"]
+            if mall == "memart":
+                return httpx.Response(400, json={"status": "error", "error_code": "MALL_SEARCH_UNSUPPORTED"})
+            if q == "무선이어폰":  # 한글 두 단어는 붙여서 찾는다
+                return httpx.Response(200, json={"success": True, "data": []})
+            assert q == "이어폰"
+            name = "11번가" if mall == "m11" else "SSG"
+            return httpx.Response(200, json={"success": True, "data": [
+                {"title": f"{name} 무선 이어폰 A &amp; B", "price": "18990", "photo": "https://cdn.example/a.webp", "cp_code": mall, "cp_name": name, "commissionlink": "https://biz.adpick.co.kr/r1"},
+                {"title": f"{name} 유선 이어폰", "price": "0", "photo": "", "cp_code": mall, "cp_name": name, "commissionlink": "https://biz.adpick.co.kr/r2"},
+                {"title": "링크 없는 상품", "price": "100", "cp_code": mall, "cp_name": name, "commissionlink": ""}]})
+
+        search = respx.get("https://biz.adpick.co.kr/api/TESTKEY/search").mock(side_effect=answer)
+        offers = await provider.search_products(SearchQuery(keyword="무선 이어폰", limit=30))
+        # 설정한 몰만 찾고, 긴 검색어가 0건이면 핵심 단어로 다시 찾는다
+        assert {c.request.url.params["cp_code"] for c in search.calls} == {"m11", "mssg", "memart"}
+        assert [c.request.url.params["q"] for c in search.calls].count("이어폰") == 2  # 검색을 지원하지 않는 몰은 다시 부르지 않는다
+        assert [o.title for o in offers[:2]] == ["11번가 무선 이어폰 A & B", "SSG 무선 이어폰 A & B"]  # 원래 단어가 든 상품이 앞
+        assert {o.seller_name for o in offers} == {"11번가", "SSG"} and len(offers) == 4
+        assert offers[0].price == Decimal(18990) and offers[0].image_url == "https://cdn.example/a.webp" and offers[0].shipping_fee is None
+        assert offers[2].price is None and offers[2].image_url is None  # 0원·누락은 '확인 불가'
+        again = await provider.search_products(SearchQuery(keyword="무선 이어폰", limit=30))
+        assert [o.external_id for o in again] == [o.external_id for o in offers]  # 다시 검색해도 같은 식별자
+        cheap = await provider.search_products(SearchQuery(keyword="이어폰", limit=30, price_max=10000))
+        assert cheap == []
+
+        search.mock(return_value=httpx.Response(500, text="oops"))
+        try:
+            await provider.search_products(SearchQuery(keyword="x"))
+            raise AssertionError("모든 몰이 실패하면 ProviderError 여야 한다")
+        except ProviderError as exc:
+            assert "TESTKEY" not in str(exc)  # 키가 오류 메시지에 남지 않는다
+    finally:
+        get_settings.cache_clear()

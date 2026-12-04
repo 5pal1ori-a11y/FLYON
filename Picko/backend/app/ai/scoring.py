@@ -14,6 +14,7 @@ from . import knowledge
 from .intent import Intent, won
 
 WEIGHTS = {"budget": 30, "purpose": 30, "attributes": 20, "reviews": 10, "purchase": 10}
+RENTAL_WORDS = ["렌탈", "대여", "약정", "월 납부", "월납"]
 ACCESSORY_WORDS = ["케이스", "커버", "필름", "이어팁", "이어캡", "스트랩", "거치대", "파우치", "충전기", "케이블", "부품",
                    "호환", "리필", "필터", "키링", "스티커", "보호", "액세서리", "악세사리", "더스트백", "교체용"]
 
@@ -51,6 +52,9 @@ def _relevance(title: str, intent: Intent, majority_category: str | None, produc
     if any(w in title for w in ACCESSORY_WORDS if norm(w) not in query_n):
         score *= 0.3
         cautions.append("본품이 아닌 액세서리·소모품일 수 있어요")
+    if any(w in title for w in RENTAL_WORDS if w not in intent.search_keyword):
+        score *= 0.3  # 표시 가격이 판매가가 아니라 월 요금일 수 있다
+        cautions.append("구매가 아니라 렌탈·약정 상품일 수 있어요")
     if any(norm(k) and norm(k) in title_n for k in intent.exclude_keywords):
         score = 0.0
     top = (product.source_category or "").split(" > ")[0]

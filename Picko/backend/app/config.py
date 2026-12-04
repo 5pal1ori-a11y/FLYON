@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     coupang_access_key: str = ""
     coupang_secret_key: str = ""
     coupang_sub_id: str = ""
+    # 애드픽 비즈 제휴몰 통합 검색. 검색할 몰 이름(애드픽 제휴몰 목록의 이름과 같아야 한다)
+    adpick_key: str = ""
+    adpick_malls: str = "11번가,SSG,하이마트 쇼핑몰,GS SHOP"  # 앞에서부터 4곳까지 쓴다(이마트몰 상품은 SSG 검색에 함께 나온다)
+    adpick_calls_per_minute: int = 12
     coupang_api_base_path: str = "/v2/providers/affiliate_open_api/apis/openapi/v1"
 
     enable_mock_provider: bool = False

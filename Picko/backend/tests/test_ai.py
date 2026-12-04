@@ -92,6 +92,17 @@ def test_engine_followups_keep_context():
     assert rule_based_intent("로봇청소기 보여줘", first).search_keyword == "로봇청소기"  # 새 상품을 말하면 새로 시작
 
 
+def test_rental_listing_is_not_treated_as_a_purchase():
+    from app.ai import scoring
+    from app.models import Product
+
+    intent = rule_based_intent("20만원 이하 공기청정기")
+    rental = Product(canonical_name="[단하루] 공기청정기 렌탈 월 12,900원")
+    real = Product(canonical_name="퓨어 공기청정기 AP-100")
+    score, _, cautions = scoring._relevance(rental.canonical_name, intent, None, rental)
+    assert score < scoring._relevance(real.canonical_name, intent, None, real)[0] and any("렌탈" in c for c in cautions)
+
+
 def test_engine_smalltalk_and_gift_choices():
     assert not rule_based_intent("오늘 날씨 어때?").is_shopping_request
     assert not rule_based_intent("안녕").is_shopping_request
