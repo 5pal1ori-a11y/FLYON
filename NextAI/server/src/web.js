@@ -113,7 +113,8 @@ export async function wikipediaSearch(query, lang = "ko") {
 
   const extract = new URL(base);
   extract.search = new URLSearchParams({
-    action: "query", prop: "extracts", explaintext: "1", exchars: "1800", exlimit: String(hits.length),
+    // exintro 가 없으면 MediaWiki 는 한 번에 문서 하나의 본문만 돌려준다.
+    action: "query", prop: "extracts", explaintext: "1", exintro: "1", exlimit: String(hits.length),
     pageids: hits.map((h) => h.pageid).join("|"), format: "json", utf8: "1",
   }).toString();
   const eres = await fetch(extract, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(10000) });
@@ -124,7 +125,7 @@ export async function wikipediaSearch(query, lang = "ko") {
     results: hits.map((h) => ({
       title: h.title,
       url: `https://${language}.wikipedia.org/wiki/${encodeURIComponent(h.title.replace(/ /g, "_"))}`,
-      text: ((pages[h.pageid] || {}).extract || "").trim(),
+      text: ((pages[h.pageid] || {}).extract || "").trim().slice(0, 2500),
     })).filter((r) => r.text),
   };
 }
