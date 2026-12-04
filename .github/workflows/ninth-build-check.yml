@@ -1,0 +1,72 @@
+name: NINTH build check
+
+# 1) 경기 엔진만 따로 컴파일해 밸런스·재현성·장기 시뮬레이션을 돌린다.
+# 2) 서명 없이 시뮬레이터용으로 앱을 컴파일해 본다. (비밀값 불필요)
+# ninth-* 브랜치에서는 로그를 ci-ninth-logs 브랜치에 올린다.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main, "ninth-*"]
+    paths:
+      - "Ninth/Ninth/**"
+      - "Ninth/EngineCheck/**"
+      - "Ninth/project.yml"
+      - ".github/workflows/ninth-build-check.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Engine check (compile engine alone and run)
+        run: |
+          set -o pipefail
+          mkdir -p logs
+          swiftc -O Ninth/Ninth/Engine/*.swift Ninth/EngineCheck/main.swift -o "$RUNNER_TEMP/ninthcheck" 2>&1 | tee logs/engine-compile.log
+          "$RUNNER_TEMP/ninthcheck" 2>&1 | tee logs/engine-run.log
+
+      - name: Install XcodeGen
+        if: always()
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        if: always()
+        run: cd Ninth && xcodegen generate
+
+      - name: Build (simulator, no signing)
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p logs
+          xcodebuild build \
+            -project Ninth/Ninth.xcodeproj \
+            -scheme Ninth \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO 2>&1 | tee build.log | tail -3
+          grep -E "error:|warning:" build.log | sort -u > logs/build-issues.log || true
+
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E "error:" build.log 2>/dev/null | sort -u > logs/build-issues.log || true
+          cat logs/engine-compile.log logs/build-issues.log 2>/dev/null | grep -E "error" | sort -u | head -9 | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Push logs to ci-ninth-logs branch
+        if: always() && github.ref_name != 'main'
+        run: |
+          set -euo pipefail
+          cd logs
+          git init -q -b ci-ninth-logs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "NINTH logs (run ${{ github.run_id }}, ${{ github.sha }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-ninth-logs
