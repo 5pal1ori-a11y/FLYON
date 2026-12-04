@@ -31,6 +31,8 @@ MALLS_TTL = 6 * 3600
 PER_MALL_LIMIT = 20
 TIME_BUDGET = 8.5  # 초. 통합 검색의 공급처 제한 시간(10초) 안에 끝낸다
 MAX_CONCURRENT = 4
+SOFT_BUDGET = 4.0   # 초. 이 시간 안에 상품이 충분히 모이면 바로 응답한다
+ENOUGH_OFFERS = 12
 
 logging.getLogger("httpx").setLevel(logging.WARNING)  # 요청 URL(키 포함)이 INFO 로그에 남지 않게 한다
 
@@ -121,7 +123,12 @@ class AdpickProvider(ProviderAdapter):
         if not malls or budget <= 0:
             return {}
         tasks = {asyncio.create_task(self._search_mall(m, keyword)): m["cp_code"] for m in malls}
-        done, pending = await asyncio.wait(tasks, timeout=budget)
+        # 빨리 답한 몰만으로 상품이 충분하면 느린 몰(8초까지 걸린다)을 기다리지 않는다
+        done, pending = await asyncio.wait(tasks, timeout=min(budget, SOFT_BUDGET))
+        enough = sum(len(t.result()) for t in done if t.exception() is None) >= ENOUGH_OFFERS
+        if pending and not enough:
+            more, pending = await asyncio.wait(pending, timeout=max(budget - SOFT_BUDGET, 0))
+            done |= more
         for task in pending:
             task.cancel()
         found = {tasks[t]: t.result() for t in done if t.exception() is None}
@@ -139,10 +146,12 @@ class AdpickProvider(ProviderAdapter):
         joined = len(words) == 2 and all(re.fullmatch(r"[가-힣]+", w) for w in words)
         keyword = "".join(words) if joined else " ".join(words)
         malls = await self.malls()
+        if query.breadth == "narrow":
+            malls = malls[:2]
         found = await self._search_malls(malls, keyword, TIME_BUDGET - (time.monotonic() - started))
         remaining = TIME_BUDGET - (time.monotonic() - started)
         empty = [m for m in malls if not found.get(m["cp_code"]) and m["cp_code"] not in self._unsupported]
-        if len(words) > 1 and empty and remaining > 3.5 and not any(found.values()):
+        if query.breadth != "narrow" and len(words) > 1 and empty and remaining > 3.5 and not any(found.values()):
             # 하나도 없으면 핵심 단어(마지막 단어)로 한 번 더 찾고, 원래 단어가 많이 든 상품을 앞에 둔다.
             try:
                 retry = await self._search_malls(empty[:2], words[-1], remaining)

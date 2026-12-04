@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -280,3 +281,84 @@ class PlanOut(BaseModel):
     price_alerts_enabled: bool
     features: list[str]
     apple_product_id: str | None
+
+
+# ── 장바구니·쿠폰 ─────────────────────────────────────────────────────
+class TextIn(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)  # 기기에서 읽은 글자. 사진은 받지 않는다
+
+
+class CartItemOut(BaseModel):
+    name: str
+    price: int | None
+    quantity: int
+
+
+class CartParseOut(BaseModel):
+    items: list[CartItemOut]
+    notice: str | None = None
+
+
+class CartMatchIn(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    price: Decimal | None = Field(default=None, ge=0)
+    quantity: int = Field(default=1, ge=1, le=99)
+
+
+class CartCandidateOut(BaseModel):
+    product: ProductOut
+    offer_id: int
+    seller_name: str | None
+    title: str
+    price: Decimal
+    shipping_fee: Decimal | None  # null = 배송비 정보 없음
+    coupon_id: int | None
+    coupon_name: str | None
+    coupon_discount: Decimal
+    final_price: Decimal          # 가격 - 쿠폰 할인(배송비 제외)
+    certainty: str                # same(모델번호 일치) | similar(이름이 비슷함)
+    caution: str | None
+
+
+class CartMatchOut(BaseModel):
+    status: str                   # ok | not_found | busy | failed | no_provider
+    query: str
+    candidates: list[CartCandidateOut] = []
+    best_offer_id: int | None = None
+    saving: Decimal | None = None  # 장바구니 가격 대비 아낄 수 있는 금액(더 싼 후보가 있을 때만)
+    notice: str | None = None
+
+
+class CouponIn(BaseModel):
+    mall: str | None = Field(default=None, max_length=60)
+    name: str = Field(min_length=1, max_length=80)
+    kind: Literal["percent", "amount"]
+    value: Decimal = Field(gt=0)
+    min_order: Decimal | None = Field(default=None, ge=0)
+    max_discount: Decimal | None = Field(default=None, gt=0)
+    expires_on: date | None = None
+
+
+class CouponOut(BaseModel):
+    id: int
+    mall: str
+    name: str
+    kind: str
+    value: Decimal
+    min_order: Decimal | None
+    max_discount: Decimal | None
+    expires_on: date | None
+    expired: bool
+    created_at: datetime
+
+
+class CouponDraftOut(BaseModel):
+    recognized: bool
+    mall: str | None
+    name: str | None
+    kind: str | None
+    value: Decimal | None
+    min_order: Decimal | None
+    max_discount: Decimal | None
+    expires_on: date | None
+    malls: list[str]

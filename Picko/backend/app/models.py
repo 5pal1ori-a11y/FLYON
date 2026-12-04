@@ -277,6 +277,21 @@ class Wishlist(Base):
     created_at: Mapped[datetime] = created()
 
 
+class Coupon(Base):
+    """사용자가 직접 등록한 쿠폰. 쇼핑몰에서 가져오지 않는다(가져올 수 있는 공식 경로가 없다)."""
+    __tablename__ = "coupons"
+    id: Mapped[int] = pk()
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    mall: Mapped[str] = mapped_column(String(60), server_default="")  # 빈 값 = 쇼핑몰 구분 없이 적용
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(10))  # percent | amount
+    value: Mapped[Decimal] = mapped_column(Money)
+    min_order: Mapped[Decimal | None] = mapped_column(Money)
+    max_discount: Mapped[Decimal | None] = mapped_column(Money)
+    expires_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = created()
+
+
 class PriceAlert(Base):
     __tablename__ = "price_alerts"
     __table_args__ = (UniqueConstraint("user_id", "product_id"),)

@@ -72,7 +72,7 @@ async def search_all(db: AsyncSession, query: SearchQuery) -> SearchOutcome:
         policy = DataPolicy.from_dict(row.data_policy)
         outcome.policies[row.code] = policy
         outcome.providers[row.code] = row
-        cache_key = f"search:{row.code}:{query.keyword}:{query.limit}:{query.page}:{query.sort}:{query.price_min}:{query.price_max}"
+        cache_key = f"search:{row.code}:{query.keyword}:{query.limit}:{query.page}:{query.sort}:{query.price_min}:{query.price_max}:{query.breadth}"
         if policy.cache_seconds > 0:
             cached = await cache.get_pickle(cache_key)
             if cached is not None:

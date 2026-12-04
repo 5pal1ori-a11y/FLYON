@@ -11,7 +11,7 @@ from . import cache, errors, seed
 from .config import get_settings
 from .db import dispose_engine, session_factory
 from .providers import registry
-from .routers import admin, ai, auth, catalog, shopping, users
+from .routers import admin, ai, auth, cart, catalog, shopping, users
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("picko")
@@ -57,7 +57,7 @@ def create_app() -> FastAPI:
             response.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:"
         return response
 
-    for router in (auth.router, users.router, catalog.router, ai.router, shopping.router, admin.router):
+    for router in (auth.router, users.router, catalog.router, ai.router, shopping.router, cart.router, admin.router):
         app.include_router(router, prefix="/api/v1")
 
     @app.get("/health", tags=["시스템"], summary="헬스 체크")

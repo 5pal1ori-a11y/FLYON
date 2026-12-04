@@ -1,4 +1,5 @@
 import re
+import time
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -23,9 +24,22 @@ DEFAULT_SETTINGS: dict[str, dict] = {
 }
 
 
+_settings_cache: dict[str, tuple[float, dict]] = {}
+SETTINGS_TTL = 30.0  # 초. 요청마다 DB 를 다녀오지 않게 잠깐 기억한다(관리자가 바꾸면 바로 비운다)
+
+
+def clear_settings_cache() -> None:
+    _settings_cache.clear()
+
+
 async def get_setting(db: AsyncSession, key: str) -> dict:
+    hit = _settings_cache.get(key)
+    if hit and time.monotonic() - hit[0] < SETTINGS_TTL:
+        return dict(hit[1])
     row = await db.get(SystemSetting, key)
-    return {**DEFAULT_SETTINGS.get(key, {}), **(row.value if row else {})}
+    value = {**DEFAULT_SETTINGS.get(key, {}), **(row.value if row else {})}
+    _settings_cache[key] = (time.monotonic(), value)
+    return dict(value)
 
 
 def client_ip(request: Request) -> str:

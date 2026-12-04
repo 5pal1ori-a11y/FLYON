@@ -11,7 +11,7 @@ import httpx
 import pytest
 from sqlalchemy import text
 
-from app import cache, seed
+from app import cache, deps, seed
 from app.ai import llm as llm_module
 from app.db import get_engine, session_factory
 from app.main import app
@@ -36,6 +36,7 @@ async def _clean():
         tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
         await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     await cache.clear()
+    deps.clear_settings_cache()
     registry.reset_adapters()
     MockProvider.price_overrides = {}
     llm_module.set_llm_override(None)

@@ -9,9 +9,10 @@ import re
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from .models import Brand, Category, DataIssue, PriceHistory, Product, ProductOffer, Provider
 from .providers.base import DataPolicy, RawOffer
@@ -106,9 +107,13 @@ async def upsert_offers(
 
     ordered: list[str] = []
     now = datetime.now(UTC)
+
+    def policy_for(raw: RawOffer) -> DataPolicy:
+        return policies.get(raw.provider_code) or DataPolicy.from_dict(providers[raw.provider_code].data_policy)
+
+    # DB 왕복을 줄이려고 두 번에 나눠 저장한다: ① 새 상품을 한꺼번에, ② 오퍼를 한꺼번에.
     for raw, key, model in keyed:
-        provider = providers[raw.provider_code]
-        policy = policies.get(raw.provider_code) or DataPolicy.from_dict(provider.data_policy)
+        policy = policy_for(raw)
         product = products.get(key)
         if product is None:
             slug = category_slug_for(raw.category_path)
@@ -120,13 +125,18 @@ async def upsert_offers(
                 source_category=" > ".join(raw.category_path) or None, attributes={}, is_mock=raw.is_mock,
             )
             db.add(product)
-            await db.flush()
             products[key] = product
         elif product.representative_image_url is None and raw.image_url and policy.image_use == "hotlink":
             product.representative_image_url = raw.image_url
         if key not in ordered:
             ordered.append(key)
+    await db.flush()
 
+    created: list[tuple[ProductOffer, RawOffer]] = []
+    history: list[tuple[ProductOffer, RawOffer]] = []
+    touched: list[tuple[ProductOffer, datetime]] = []
+    for raw, key, _ in keyed:
+        provider, policy, product = providers[raw.provider_code], policy_for(raw), products[key]
         offer = existing_offers.get((provider.id, raw.external_id))
         price_changed = offer is None or offer.price != raw.price
         values = dict(
@@ -140,14 +150,28 @@ async def upsert_offers(
             offer = ProductOffer(provider_id=provider.id, external_product_id=raw.external_id, **values)
             db.add(offer)
             existing_offers[(provider.id, raw.external_id)] = offer
-            await db.flush()
-            if raw.price is None:
-                db.add(DataIssue(kind="price", provider_code=raw.provider_code, offer_id=offer.id, detail=f"가격 없음: {raw.title[:120]}"))
+            created.append((offer, raw))
         else:
+            # 바뀐 값만 고친다. 조회 시각은 아래에서 한 번의 UPDATE 로 모아서 갱신한다(오퍼마다 왕복하지 않게).
+            stamp = values.pop("data_updated_at")
             for k, v in values.items():
-                setattr(offer, k, v)
+                if getattr(offer, k) != v:
+                    setattr(offer, k, v)
+            touched.append((offer, stamp))
         if policy.price_history and raw.price is not None and price_changed:
-            db.add(PriceHistory(offer_id=offer.id, price=raw.price, shipping_fee=raw.shipping_fee, discount_price=raw.discount_price))
+            history.append((offer, raw))
+    await db.flush()
+    if touched:
+        stamp = max(t for _, t in touched)
+        await db.execute(update(ProductOffer).where(ProductOffer.id.in_([o.id for o, _ in touched])).values(data_updated_at=stamp)
+                         .execution_options(synchronize_session=False))
+        for offer, _ in touched:
+            set_committed_value(offer, "data_updated_at", stamp)
+    for offer, raw in created:
+        if raw.price is None:
+            db.add(DataIssue(kind="price", provider_code=raw.provider_code, offer_id=offer.id, detail=f"가격 없음: {raw.title[:120]}"))
+    for offer, raw in history:
+        db.add(PriceHistory(offer_id=offer.id, price=raw.price, shipping_fee=raw.shipping_fee, discount_price=raw.discount_price))
     await db.commit()
     return await load_products(db, [products[k].id for k in ordered])
 

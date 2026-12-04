@@ -82,6 +82,8 @@ class SearchQuery:
     sort: str = "relevance"  # relevance | price_asc | price_desc | recent
     price_min: int | None = None
     price_max: int | None = None
+    # full = 평소 검색, narrow = 호출 수를 아끼는 검색(장바구니처럼 여러 상품을 잇달아 찾을 때)
+    breadth: str = "full"
 
 
 @dataclass

@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from .. import push, worker
 from ..ai import llm as llm_module
 from ..config import get_settings
-from ..deps import DB, DEFAULT_SETTINGS, AdminUser, get_setting
+from ..deps import DB, DEFAULT_SETTINGS, AdminUser, clear_settings_cache, get_setting
 from ..errors import ApiError, not_found
 from ..models import (
     AdminLog,
@@ -350,6 +350,7 @@ async def put_setting(key: str, body: dict, admin: AdminUser, db: DB):
         row.value = {**row.value, **body}
     await _log(db, admin, "setting.update", key, body)
     await db.commit()
+    clear_settings_cache()
     return await get_setting(db, key)
 
 

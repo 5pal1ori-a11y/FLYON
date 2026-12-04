@@ -1,6 +1,6 @@
 // Picko 백엔드(FastAPI 컨테이너) 앞단. 요청을 컨테이너 한 대로 넘긴다.
 // 비밀 값(DATABASE_URL, JWT_SECRET 등)은 `wrangler secret` 으로만 넣는다. 코드·저장소에 두지 않는다.
-import { Container, getContainer } from "@cloudflare/containers";
+import { Container } from "@cloudflare/containers";
 
 const PASS_THROUGH = [
   "DATABASE_URL", "JWT_SECRET", "ADMIN_EMAIL", "ADMIN_PASSWORD",
@@ -44,6 +44,8 @@ export default {
     const ip = request.headers.get("CF-Connecting-IP");
     if (ip) headers.set("X-Forwarded-For", ip);
     headers.set("X-Forwarded-Proto", "https");
-    return getContainer(env.PICKO, "main").fetch(new Request(request, { headers }));
+    // 서버를 아시아에 둔다(DB 가 도쿄, 사용자·공급처가 한국). 위치는 인스턴스를 처음 만들 때만 정해진다.
+    const stub = env.PICKO.get(env.PICKO.idFromName("apac"), { locationHint: "apac" });
+    return stub.fetch(new Request(request, { headers }));
   },
 };

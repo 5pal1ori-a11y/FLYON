@@ -1,6 +1,6 @@
 from sqlalchemy import func, select
 
-from app import worker
+from app import deps, worker
 from app.models import NotificationToken, PriceHistory, Provider, SystemSetting
 from app.providers.mock import MockProvider
 from tests.conftest import search_ids, signup
@@ -110,6 +110,7 @@ async def test_alert_isolation_and_billing_gate(client, db):
     assert (await client.delete(f"{API}/price-alerts/{alert['id']}", headers=b)).status_code == 404
     db.add(SystemSetting(key="billing", value={"enforced": True}))
     await db.commit()
+    deps.clear_settings_cache()  # DB 를 직접 고쳤으니 서버가 기억해 둔 설정을 비운다
     gated = await client.post(f"{API}/price-alerts", headers=b, json={"product_id": product["id"], "target_price": 50000})
     assert gated.status_code == 403  # 결제 정책이 켜지면 FREE 는 가격 알림 불가
 
