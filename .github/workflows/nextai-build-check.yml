@@ -1,0 +1,163 @@
+name: Next AI build check
+
+# 1) 서버(NextAI/server) 단위 테스트를 돌리고, 배포된 서버가 실제로 응답하는지 확인한다.
+# 2) 서명 없이 시뮬레이터용으로 앱을 컴파일하고, 주요 화면을 캡처한다. (비밀값 불필요)
+# main 이 아닌 브랜치에서는 로그와 스크린샷을 ci-nextai-server / ci-nextai 브랜치에 올린다.
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main, "claude/nextai", "nextai-*"]
+    paths:
+      - "NextAI/**"
+      - ".github/workflows/nextai-build-check.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          mkdir -p logs
+          cd NextAI/server && node --test test/*.test.js 2>&1 | tee ../../logs/unit.log | tail -12
+
+      - name: Live server smoke test
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p logs
+          base="https://nextai-api.tyopal18.workers.dev"
+          device="c1c1c1c1-0000-4000-8000-00000000c1c1"
+          fail=0
+          check() { if [ "$2" = "$3" ]; then echo "ok   $1 ($2)"; else echo "FAIL $1 (got $2, want $3)"; fail=1; fi; }
+          {
+            check health "$(curl -sS -m 30 -o logs/health.json -w '%{http_code}' "$base/health")" 200
+            check limits "$(curl -sS -m 30 -o logs/limits.json -w '%{http_code}' -H "x-device-id: $device" "$base/v1/limits")" 200
+            check limits-no-device "$(curl -sS -m 30 -o /dev/null -w '%{http_code}' "$base/v1/limits")" 400
+            check agent-no-device "$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST "$base/v1/agent" -H 'content-type: application/json' -d '{"messages":[{"role":"user","content":"hi"}]}')" 400
+            check extract-docx "$(curl -sS -m 60 -o logs/extract-docx.json -w '%{http_code}' -X POST "$base/v1/extract" -H 'x-file-name: sample.docx' --data-binary @NextAI/server/test/fixtures/sample.docx)" 200
+            check extract-xlsx "$(curl -sS -m 60 -o logs/extract-xlsx.json -w '%{http_code}' -X POST "$base/v1/extract" -H 'x-file-name: sample.xlsx' --data-binary @NextAI/server/test/fixtures/sample.xlsx)" 200
+            check extract-garbage "$(curl -sS -m 60 -o /dev/null -w '%{http_code}' -X POST "$base/v1/extract" -H 'x-file-name: a.docx' --data-binary 'this is not a zip file at all, just text')" 422
+            check agent-calc "$(curl -sS -N -m 120 -o logs/agent-calc.txt -w '%{http_code}' -X POST "$base/v1/agent" -H 'content-type: application/json' \
+              -d "{\"device_id\":\"$device\",\"timezone\":\"Asia/Seoul\",\"messages\":[{\"role\":\"user\",\"content\":\"월급 320만원에서 3.3% 떼면 얼마 남아?\"}]}")" 200
+            check agent-wiki "$(curl -sS -N -m 120 -o logs/agent-wiki.txt -w '%{http_code}' -X POST "$base/v1/agent" -H 'content-type: application/json' \
+              -d "{\"device_id\":\"$device\",\"timezone\":\"Asia/Seoul\",\"messages\":[{\"role\":\"user\",\"content\":\"위키백과에서 훈민정음을 찾아서 세 문장으로 요약하고 출처를 알려줘\"}]}")" 200
+            check agent-device "$(curl -sS -N -m 120 -o logs/agent-device.txt -w '%{http_code}' -X POST "$base/v1/agent" -H 'content-type: application/json' \
+              -d "{\"device_id\":\"$device\",\"timezone\":\"Asia/Seoul\",\"capabilities\":[\"calendar\"],\"messages\":[{\"role\":\"user\",\"content\":\"내일 오후 3시에 치과 예약 일정 넣어줘\"}]}")" 200
+            grep -q '3,094,400' logs/agent-calc.txt && echo "ok   calc answer contains 3,094,400" || { echo "FAIL calc answer"; fail=1; }
+            grep -q 'event: answer' logs/agent-calc.txt && echo "ok   calc has answer event" || { echo "FAIL calc answer event"; fail=1; }
+            grep -q '"tool":"wikipedia_search","title":[^}]*"status":"done"' logs/agent-wiki.txt && echo "ok   wikipedia tool ran" || { echo "FAIL wikipedia tool"; fail=1; }
+            grep -q 'wikipedia.org' logs/agent-wiki.txt && echo "ok   wiki answer has source" || { echo "FAIL wiki source"; fail=1; }
+            grep -q 'event: device_tools' logs/agent-device.txt && grep -q 'calendar_create_event' logs/agent-device.txt && echo "ok   device tool requested, not executed by server" || { echo "FAIL device tool"; fail=1; }
+            grep -q '분기 보고서' logs/extract-docx.json && echo "ok   docx text" || { echo "FAIL docx text"; fail=1; }
+          } 2>&1 | tee logs/smoke.log
+          # 진행 상태(state)에는 요청 전문이 들어 있어 로그에서는 잘라 낸다.
+          sed -i -E 's/("state":).*/\1"(생략)"}/' logs/agent-device.txt
+          exit $fail
+
+      - name: Push logs to ci-nextai-server branch
+        if: always() && github.ref_name != 'main'
+        run: |
+          set -euo pipefail
+          cd logs
+          git init -q -b ci-nextai-server
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Next AI server logs (run ${{ github.run_id }}, ${{ github.sha }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-nextai-server
+
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd NextAI && xcodegen generate
+
+      - name: Build for simulator (Debug, no signing)
+        run: |
+          set -o pipefail
+          mkdir -p out
+          xcodebuild build \
+            -project NextAI/NextAI.xcodeproj \
+            -scheme NextAI \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -5
+
+      - name: Collect build issues
+        if: always()
+        run: |
+          mkdir -p out
+          grep -E "error:|warning:" build.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u > out/build-issues.log || true
+          grep -E "BUILD (SUCCEEDED|FAILED)" build.log > out/build-result.log || echo "no result line" > out/build-result.log
+          grep -E "error:" out/build-issues.log | head -20 | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Boot simulator and capture
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+          c = c or [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'NextAI.app' | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+
+          shoot() {  # $1 파일 이름, $2 화면 이름, $3 추가 인자(선택)
+            xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+            xcrun simctl launch "$UDID" "$BID" -screenshotScreen "$2" ${3:-}
+            sleep 9
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
+
+          shoot 01-onboarding onboarding
+          shoot 02-onboarding-how onboarding-how
+          shoot 03-onboarding-consent onboarding-consent
+          shoot 04-home home
+          shoot 05-chat chat
+          shoot 06-running running
+          shoot 07-approval approval
+          shoot 08-history history
+          shoot 09-memory memory
+          shoot 10-settings settings
+          xcrun simctl ui "$UDID" appearance dark
+          shoot 11-home-dark home
+          shoot 12-chat-dark chat
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "out/$(basename "${f%.png}").jpg" >/dev/null; done
+          ls -la out
+
+      - name: Push logs and screenshots to ci-nextai branch
+        if: always() && github.ref_name != 'main'
+        run: |
+          set -euo pipefail
+          cd out
+          git init -q -b ci-nextai
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "Next AI build (run ${{ github.run_id }}, ${{ github.sha }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-nextai

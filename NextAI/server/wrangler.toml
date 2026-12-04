@@ -1,0 +1,24 @@
+name = "nextai-api"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[ai]
+binding = "AI"
+
+# IP당 1분에 30회. (Workers Rate Limiting)
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "7013"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
+# 하루 사용 횟수 (schema.sql)
+[[d1_databases]]
+binding = "DB"
+database_name = "nextai-db"
+database_id = "a76e98ea-0742-43bf-831a-a17003c3de8d"
+
+[observability]
+enabled = true
