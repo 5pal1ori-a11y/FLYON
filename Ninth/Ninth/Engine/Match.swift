@@ -430,12 +430,18 @@ struct Match {
         }
         // 누구를 올릴까: 9회 이후 3점 이내 리드 → 마무리, 접전 → 가장 좋은 투수, 그 외 → 뒤쪽 투수
         var pick = f.bullpen.count - 1
+        let nonClosers = f.bullpen.indices.filter { !f.bullpen[$0].isCloser }
         if inning >= 9 && lead >= 1 && lead <= 3, let c = f.bullpen.firstIndex(where: { $0.isCloser }) {
             pick = c
         } else if inning >= 7 && abs(lead) <= 2 {
-            pick = f.bullpen.firstIndex(where: { !$0.isCloser }) ?? 0
+            pick = nonClosers.first ?? 0
         } else if inning >= 10 {
             pick = 0
+        } else if !nonClosers.isEmpty {
+            // 여유 있는 상황: 필승조를 아끼고 나머지를 경기마다 돌려 쓴다(난수 대신 시드로 결정)
+            let pool = nonClosers.count > 1 ? Array(nonClosers.dropFirst()) : nonClosers
+            let k = Int((seed >> 8) % UInt64(pool.count))
+            pick = pool[(k + f.pitchers.count) % pool.count]
         }
         var np = f.bullpen.remove(at: pick)
         np.enterLead = lead

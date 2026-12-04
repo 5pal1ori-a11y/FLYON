@@ -283,6 +283,11 @@ extension World {
             hall.insert(HallEntry(id: p.id, name: p.name, pos: p.pos.label, years: "\(first)–\(year)",
                                   summary: Player.summary(c, pitcher: p.isPitcher), awards: p.awards, generation: nil), at: 0)
             if !p.isUser { addNews("명예의 전당", "\(p.name), 명예의 전당 헌액", Player.summary(c, pitcher: p.isPitcher)) }
+        } else if !p.isUser {
+            // 저장 용량 관리: 전당에 오르지 못한 AI 은퇴 선수는 통산 기록만 남긴다
+            players[pid].history = []
+            players[pid].injuryLog = []
+            players[pid].ovrLog = []
         }
     }
 

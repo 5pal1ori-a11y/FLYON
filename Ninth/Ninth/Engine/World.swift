@@ -329,6 +329,18 @@ struct World: Codable {
             let playing = t.lineup.contains(u) || t.rotation.contains(u) || t.bullpen.contains(u)
             if userActive != playing { ok = false }
         }
+        if ok {
+            // 부상에서 돌아온 선수를 다시 넣는다
+            let listed = Set(t.lineup + t.bench + t.rotation + t.bullpen)
+            for id in t.roster where !listed.contains(id) && players[id].available && !(id == userPid && !userActive) {
+                if t.manualLineup {
+                    if players[id].isPitcher { teams[tid].bullpen.append(id) } else { teams[tid].bench.append(id) }
+                } else {
+                    ok = false
+                    break
+                }
+            }
+        }
         if !ok { autoLineup(tid) }
     }
 
@@ -363,11 +375,26 @@ struct World: Codable {
     mutating func sheet(_ tid: Int) -> MatchTeam {
         ensureLineup(tid)
         let t = teams[tid]
-        let lineup = t.lineup.map { matchBatter(players[$0]) }
-        var starterID = t.rotation[t.rotIdx % t.rotation.count]
-        for k in 0..<t.rotation.count {
-            let cand = t.rotation[(t.rotIdx + k) % t.rotation.count]
-            if players[cand].fatigue < 25 { starterID = cand; break }
+        let low = leagues[t.league].level - 15
+        var lineup = t.lineup.map { matchBatter(players[$0]) }
+        // 부상이 겹쳐 9명을 못 채우면 대체 선수로 메운다(기록에는 남지 않는다)
+        while lineup.count < 9 {
+            var b = MatchBatter(pid: -900 - lineup.count, name: "대체 선수", pos: .dh, batsLeft: false, switchHit: false,
+                                con: low, pow: low, eye: low, avk: low, spd: low, stl: low, bnt: low, clu: low, vsL: 50, fld: low, arm: low)
+            b.line.g = 1
+            lineup.append(b)
+        }
+        var starter = MatchPitcher(pid: -950, name: "대체 투수", throwsLeft: false, vel: low, ctl: low, stf: low, sta: 60,
+                                   brk: low, cmp: low, vsL: 50, isStarter: true)
+        starter.line.gs = 1
+        starter.line.pg = 1
+        if !t.rotation.isEmpty {
+            var starterID = t.rotation[t.rotIdx % t.rotation.count]
+            for k in 0..<t.rotation.count {
+                let cand = t.rotation[(t.rotIdx + k) % t.rotation.count]
+                if players[cand].fatigue < 25 { starterID = cand; break }
+            }
+            starter = matchPitcher(players[starterID], starter: true, closer: false)
         }
         var pen: [MatchPitcher] = []
         for (i, id) in t.bullpen.enumerated() where players[id].fatigue < 45 {
@@ -376,7 +403,7 @@ struct World: Codable {
         let def = lineup.reduce(0.0) { $0 + $1.fld } / Double(max(1, lineup.count))
         let cArm = lineup.first { $0.pos == .c }?.arm ?? 45
         return MatchTeam(teamID: tid, name: t.name, short: t.short, style: t.style, lineup: lineup,
-                         pitchers: [matchPitcher(players[starterID], starter: true, closer: false)], bullpen: pen,
+                         pitchers: [starter], bullpen: pen,
                          defense: def, catcherArm: cArm)
     }
 
