@@ -200,7 +200,7 @@ struct CartScanView: View {
             .buttonStyle(SecondaryButtonStyle())
             couponLink
             NoticeBanner(text: "캡처 이미지는 이 기기 안에서만 글자를 읽고 서버로 보내지 않아요. 읽어 낸 상품명·가격만 검색에 사용하고 저장하지 않아요.")
-            NoticeBanner(text: "지금은 연결된 쇼핑몰(11번가·SSG·GS SHOP 등)에서만 찾아요. 모든 쇼핑몰의 최저가를 보장하지는 않아요.")
+            NoticeBanner(text: "가격은 연결된 쇼핑몰 8곳(11번가·SSG·GS SHOP·하이마트·롯데홈쇼핑·Hmall·풀무원·교보문고)에서 찾아요. 쿠팡·컬리 등은 검색 화면으로 바로 가는 링크를 함께 드려요.")
         }
     }
 
@@ -418,6 +418,7 @@ private struct CartResultCard: View {
                 Text(result.notice ?? fallbackMessage(result.status))
                     .textStyle(.callout, color: Theme.Palette.inkSecondary)
             }
+            ExternalSearchLinks(query: result.query)
         }
     }
 
