@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
 from . import catalog
 from .models import Product, ProductOffer
@@ -27,7 +27,8 @@ class EmailAuthIn(BaseModel):
     # signup 필수 동의(만 14세 이상, 이용약관, 개인정보 처리방침)
     agree_terms: bool = False
     agree_privacy: bool = False
-    confirm_age_14: bool = False
+    # iOS 의 자동 snake_case 변환은 숫자 앞에 밑줄을 넣지 않아 confirm_age14 로 온다. 둘 다 받는다.
+    confirm_age_14: bool = Field(default=False, validation_alias=AliasChoices("confirm_age_14", "confirm_age14"))
 
 
 class AppleAuthIn(BaseModel):
@@ -36,7 +37,8 @@ class AppleAuthIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=60)
     agree_terms: bool = False
     agree_privacy: bool = False
-    confirm_age_14: bool = False
+    # iOS 의 자동 snake_case 변환은 숫자 앞에 밑줄을 넣지 않아 confirm_age14 로 온다. 둘 다 받는다.
+    confirm_age_14: bool = Field(default=False, validation_alias=AliasChoices("confirm_age_14", "confirm_age14"))
 
 
 class RefreshIn(BaseModel):

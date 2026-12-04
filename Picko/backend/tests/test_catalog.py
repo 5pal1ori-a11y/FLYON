@@ -271,3 +271,43 @@ async def test_adpick_searches_each_mall_and_normalizes(monkeypatch):
         assert via.calls[0].request.headers["X-Picko-Proxy"] == "TOKEN"
     finally:
         get_settings.cache_clear()
+
+
+def test_adpick_routes_queries_to_matching_malls():
+    """검색어 종류에 따라 부를 몰이 달라진다. 식품은 식품몰, 가전은 가전몰."""
+    from app.providers.adpick import ROUTES, route_for
+
+    expected = {
+        "신라면": "food", "두부": "food", "쌀 10kg": "food", "아이스크림": "food", "닭가슴살 1kg": "food", "생수 2L": "food", "김": "food",
+        "김치냉장고": "electronics", "커피머신": "electronics", "무선 청소기": "electronics", "면도기": "electronics",
+        "수분크림": "beauty", "소설": "book", "사무용 의자": "home", "강아지 장난감": "general",
+    }
+    assert {q: route_for(q) for q in expected} == expected
+    assert "#풀무원" in ROUTES["food"] and "하이마트 쇼핑몰" in ROUTES["electronics"]
+    assert all(len(names) <= 4 for names in ROUTES.values())  # 검색 한 번에 4곳까지만(호출 한도)
+
+
+@respx.mock
+async def test_adpick_food_query_calls_food_malls(monkeypatch):
+    from app.providers.adpick import AdpickProvider
+
+    monkeypatch.setenv("ADPICK_KEY", "TESTKEY")
+    monkeypatch.setenv("ADPICK_MALLS", "")
+    get_settings.cache_clear()
+    try:
+        names = ["11번가", "SSG", "GS SHOP", "#풀무원", "하이마트 쇼핑몰", "롯데홈쇼핑", "Hmall", "여행사"]
+        respx.get("https://biz.adpick.co.kr/api/TESTKEY/malls").mock(return_value=httpx.Response(200, json={"success": True, "data": [
+            {"cp_code": f"m{i}", "name": n} for i, n in enumerate(names)]}))
+        search = respx.get("https://biz.adpick.co.kr/api/TESTKEY/search").mock(return_value=httpx.Response(200, json={"success": True, "data": []}))
+        provider = AdpickProvider()
+        codes = lambda calls: {c.request.url.params["cp_code"] for c in calls}  # noqa: E731
+        await provider.search_products(SearchQuery(keyword="두부"))
+        assert codes(list(search.calls)) == {"m0", "m1", "m2", "m3"}  # 11번가·SSG·GS SHOP·풀무원
+        seen = len(search.calls)
+        await provider.search_products(SearchQuery(keyword="세탁기"))
+        assert codes(list(search.calls)[seen:]) == {"m0", "m1", "m4", "m5"}  # 11번가·SSG·하이마트·롯데홈쇼핑
+        seen = len(search.calls)
+        await provider.search_products(SearchQuery(keyword="두부", breadth="narrow"))
+        assert len(search.calls) - seen == 2  # 장바구니 대조는 2곳만
+    finally:
+        get_settings.cache_clear()

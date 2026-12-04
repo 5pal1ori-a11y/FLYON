@@ -106,3 +106,11 @@ async def test_auth_rate_limit(client):
         resp = await client.post(f"{API}/auth/email", json={"mode": "login", "email": "nobody@example.com", "password": "password-1234"})
         codes.append(resp.status_code)
     assert codes[:10] == [401] * 10 and codes[10] == 429 and codes[11] == 429
+
+
+async def test_signup_accepts_ios_consent_field_name(client):
+    """iOS 앱은 confirmAge14 를 confirm_age14 로 보낸다. 이 이름으로도 가입돼야 한다."""
+    resp = await client.post("/api/v1/auth/email", json={
+        "mode": "signup", "email": "ios@example.com", "password": "password-1234",
+        "agree_terms": True, "agree_privacy": True, "confirm_age14": True})
+    assert resp.status_code == 200, resp.text

@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # 서버에서 애드픽을 직접 부를 수 없을 때 거쳐 가는 주소(배포한 Worker 의 /__adpick)와 그 인증 값. 설정하면 키 대신 이 경로를 쓴다
     adpick_proxy_url: str = ""
     adpick_proxy_token: str = ""
-    adpick_malls: str = "11번가,SSG,하이마트 쇼핑몰,GS SHOP"  # 앞에서부터 4곳까지 쓴다(이마트몰 상품은 SSG 검색에 함께 나온다)
+    adpick_malls: str = ""  # 비우면 검색어 종류별로 몰을 고른다(providers/adpick.py ROUTES). 지정하면 그 몰만 쓴다
     adpick_calls_per_minute: int = 12
     coupang_api_base_path: str = "/v2/providers/affiliate_open_api/apis/openapi/v1"
 

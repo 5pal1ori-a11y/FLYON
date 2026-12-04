@@ -62,7 +62,7 @@
 
 ## 서버 배포 상태
 
-COMPLETE — `https://picko-api.tyopal18.workers.dev` (Cloudflare Worker + Container, DB 는 Supabase 의 `picko` 스키마). 절차는 `Picko/deploy/README.md`. 상품은 애드픽 비즈 제휴몰(11번가·SSG·하이마트·GS SHOP)에서 실제로 검색된다(호출 한도 때문에 새 검색어는 분당 약 3회). 쿠팡은 키가 없어 연결 대기. 관리자 계정·Apple 로그인·푸시 키는 아직 넣지 않았다. 컨테이너는 APAC 지역에만 뜨도록 고정했다(DB 왕복 시간 단축). 측정(미국에서 호출, 2026-12-04): 같은 검색어 재검색 약 1.1초(서버 내부 0.5초), 새 검색어 5~7초(그중 3~4.5초는 애드픽 응답 대기).
+COMPLETE — `https://picko-api.tyopal18.workers.dev` (Cloudflare Worker + Container, DB 는 Supabase 의 `picko` 스키마). 절차는 `Picko/deploy/README.md`. 상품은 애드픽 비즈 제휴몰 8곳(11번가·SSG·GS SHOP·하이마트·롯데홈쇼핑·Hmall·풀무원·교보문고)에서 검색어 종류별로 4곳씩 골라 실제로 검색된다. 식품 검색어는 식품몰로 보낸다(호출 한도 때문에 새 검색어는 분당 약 3회). 쿠팡은 키가 없어 연결 대기. 관리자 계정·Apple 로그인·푸시 키는 아직 넣지 않았다. 컨테이너는 APAC 지역에만 뜨도록 고정했다(DB 왕복 시간 단축). 측정(미국에서 호출, 2026-12-04): 같은 검색어 재검색 약 1.1초(서버 내부 0.5초), 새 검색어 5~7초(그중 3~4.5초는 애드픽 응답 대기).
 
 ## 사용자가 제공해야 하는 것
 
