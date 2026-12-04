@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import catalog
+from . import cache, catalog
 from .models import Product
 from .providers import registry
 from .providers.base import SearchQuery
@@ -34,7 +34,21 @@ async def search(db: AsyncSession, query: SearchQuery) -> SearchResult:
     for code, message in outcome.failed.items():
         row = outcome.providers[code]
         result.providers.append(ProviderStatus(code=code, name=row.name, status="failed", message=message))
-    result.products = await catalog.upsert_offers(db, outcome.offers, outcome.providers, outcome.policies)
+    # 공급처 응답이 전부 캐시에서 왔다면 방금 저장한 것과 같은 데이터다. 다시 저장하지 않고 상품만 읽는다.
+    ids_key = f"search-ids:{query.keyword}:{query.limit}:{query.page}:{query.sort}:{query.price_min}:{query.price_max}:{query.breadth}:{','.join(sorted(outcome.searched))}"
+    reusable = bool(outcome.searched) and not outcome.failed and outcome.cache_seconds > 0
+    products = None
+    if reusable and not outcome.fresh:
+        ids = await cache.get_pickle(ids_key)
+        if ids:
+            loaded = await catalog.load_products(db, ids)
+            if len(loaded) == len(ids) and all(p.offers for p in loaded):
+                products = loaded
+    if products is None:
+        products = await catalog.upsert_offers(db, outcome.offers, outcome.providers, outcome.policies)
+        if reusable and products:
+            await cache.set_pickle(ids_key, [p.id for p in products], outcome.cache_seconds)
+    result.products = products
     result.has_mock = any(p.is_mock for p in result.products)
     if not outcome.searched:
         result.data_status, result.notice = "all_failed", ALL_FAILED_NOTICE

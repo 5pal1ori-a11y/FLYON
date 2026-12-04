@@ -62,6 +62,8 @@ class SearchOutcome:
         self.failed: dict[str, str] = {}     # code -> 오류 메시지
         self.policies: dict[str, DataPolicy] = {}
         self.providers: dict[str, Provider] = {}
+        self.fresh = False                   # 이번 요청에서 공급처를 실제로 호출했는가(전부 캐시면 False)
+        self.cache_seconds = 0               # 응답한 공급처들의 캐시 허용 시간 중 가장 짧은 값
 
 
 async def search_all(db: AsyncSession, query: SearchQuery) -> SearchOutcome:
@@ -85,7 +87,7 @@ async def search_all(db: AsyncSession, query: SearchQuery) -> SearchOutcome:
             offers = await asyncio.wait_for(adapter.search_products(query), timeout=10)
             if policy.cache_seconds > 0:
                 await cache.set_pickle(cache_key, offers, policy.cache_seconds)
-            return row, offers, None, None, int((time.monotonic() - started) * 1000)
+            return row, offers, None, None, max(1, int((time.monotonic() - started) * 1000))
         except ProviderNotConfigured as exc:
             return row, None, str(exc), None, 0
         except ProviderError as exc:
@@ -100,6 +102,9 @@ async def search_all(db: AsyncSession, query: SearchQuery) -> SearchOutcome:
         if offers is not None:
             outcome.offers.extend(offers)
             outcome.searched.append(row.code)
+            seconds = outcome.policies[row.code].cache_seconds
+            outcome.cache_seconds = seconds if len(outcome.searched) == 1 else min(outcome.cache_seconds, seconds)
+            outcome.fresh = outcome.fresh or bool(latency)
             if latency:  # 캐시 적중은 로그를 남기지 않는다
                 db.add(ProviderSyncLog(provider_id=row.id, operation="search", status="ok", latency_ms=latency, result_count=len(offers)))
         else:
