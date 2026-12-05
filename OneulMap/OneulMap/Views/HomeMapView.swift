@@ -2,7 +2,7 @@ import MapKit
 import SwiftUI
 
 enum SheetKind: String, Identifiable {
-    case search, today, assistant, settings
+    case search, today, assistant, transit, settings
     var id: String { rawValue }
 }
 
@@ -53,6 +53,8 @@ struct HomeMapView: View {
                     store.addRecent(place)
                     model.showRoutes(to: place, mode: mode)
                 }
+            case .transit:
+                NearbyTransitView()
             case .settings:
                 SettingsView()
             }
@@ -85,6 +87,7 @@ struct HomeMapView: View {
                             .foregroundStyle(Theme.textSecondary)
                         Text("장소, 주소 검색")
                             .foregroundStyle(Theme.textSecondary)
+                            .lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, Theme.Space.l)
@@ -93,6 +96,7 @@ struct HomeMapView: View {
                 }
                 .accessibilityLabel("장소 검색")
 
+                CircleIconButton(systemImage: "tram", label: "주변 교통") { sheet = .transit }
                 CircleIconButton(systemImage: "text.bubble", label: "이동 비서") { sheet = .assistant }
                 CircleIconButton(systemImage: "gearshape", label: "설정") { sheet = .settings }
             }

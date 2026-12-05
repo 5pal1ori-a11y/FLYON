@@ -5,6 +5,7 @@ name: Deploy backend
 # (선택, 가격 알림) APNS_KEY_ID, APNS_PRIVATE_KEY
 # (선택, 실시간 가격) DUFFEL_ACCESS_TOKEN
 # (선택, 운항 스케줄) AIRLABS_API_KEY
+# (선택, 오늘맵 실시간 도착) SEOUL_SUBWAY_API_KEY, DATA_GO_KR_KEY
 on:
   workflow_dispatch: {}
   push:
@@ -60,6 +61,7 @@ jobs:
           supabase functions deploy schedule --project-ref "$PROJECT_REF" --yes
           supabase functions deploy tradex-ranking --project-ref "$PROJECT_REF" --yes
           supabase functions deploy schoolday-community --project-ref "$PROJECT_REF" --yes
+          supabase functions deploy oneulmap-transit --project-ref "$PROJECT_REF" --yes
           supabase functions deploy collect --project-ref "$PROJECT_REF" --no-verify-jwt --yes
 
       - name: Sync push notification secrets
@@ -96,6 +98,24 @@ jobs:
             echo "AirLabs key synced"
           else
             echo "AirLabs key not set; schedules stay off"
+          fi
+
+      - name: Sync transit secrets
+        env:
+          SEOUL_SUBWAY_API_KEY: ${{ secrets.SEOUL_SUBWAY_API_KEY }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: |
+          if [ -n "$SEOUL_SUBWAY_API_KEY" ]; then
+            supabase secrets set --project-ref "$PROJECT_REF" --yes SEOUL_SUBWAY_API_KEY="$SEOUL_SUBWAY_API_KEY"
+            echo "Seoul subway key synced"
+          else
+            echo "Seoul subway key not set; subway arrivals stay off"
+          fi
+          if [ -n "$DATA_GO_KR_KEY" ]; then
+            supabase secrets set --project-ref "$PROJECT_REF" --yes DATA_GO_KR_KEY="$DATA_GO_KR_KEY"
+            echo "data.go.kr key synced"
+          else
+            echo "data.go.kr key not set; bus arrivals stay off"
           fi
 
       # 스쿨데이 커뮤니티: 임시 키로 테스트 계정을 만들어 가입·글·댓글·추천·신고·차단·탈퇴를 실제로 돌려 본다.
@@ -148,4 +168,9 @@ jobs:
             "$base/tradex-ranking/leaderboard")
           echo "$rank  $(wc -c < /tmp/body) bytes  tradex-ranking/leaderboard"
           [ "$rank" = "200" ] || fail=1
+          # 오늘맵 실시간 도착: 결과만 출력하고 배포를 실패시키지 않는다. (키가 없으면 503)
+          for path in "oneulmap-transit/status" "oneulmap-transit/subway?station=%EA%B0%95%EB%82%A8" "oneulmap-transit/bus/stops?lat=37.2636&lon=127.0286"; do
+            out=$(curl -sS -o /tmp/body -w "%{http_code}" -H "apikey: $ANON_KEY" -H "Authorization: Bearer $ANON_KEY" "$base/$path" || true)
+            echo "$out  $(head -c 300 /tmp/body)  ${path%%\?*}"
+          done
           exit $fail

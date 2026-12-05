@@ -1,7 +1,8 @@
 import CoreLocation
 import MapKit
 
-/// 위치 권한과 현재 위치. 위치는 메모리에만 두고 저장하거나 전송하지 않는다.
+/// 위치 권한과 현재 위치. 위치는 메모리에만 두고 저장하지 않는다.
+/// 기기 밖으로 나가는 경우는 Apple 지도 요청과 주변 버스 정류장 조회(TransitService)뿐이다.
 final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var status: CLAuthorizationStatus = .notDetermined
     @Published var location: CLLocation?

@@ -37,7 +37,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("위치", value: "기기 안에서만 사용")
+                    LabeledContent("위치", value: "저장하지 않음")
                     LabeledContent("일정", value: "기기 안에서만 읽음")
                     LabeledContent("즐겨찾기 \(store.favorites.count)개 · 최근 검색 \(store.recents.count)개", value: "기기에 저장")
                     Button("최근 검색 지우기") { store.clearRecents() }
@@ -46,7 +46,7 @@ struct SettingsView: View {
                 } header: {
                     Text("개인정보")
                 } footer: {
-                    Text("이 버전은 계정과 서버가 없어서 위치, 일정, 검색 기록을 기기 밖으로 보내지 않아요. 장소 검색과 경로 요청은 Apple 지도 서버로 전송돼요.")
+                    Text("계정이 없고 위치·일정·검색 기록을 저장하는 서버도 없어요. 장소 검색과 경로 요청은 Apple 지도 서버로, 주변 버스 정류장을 찾을 때는 현재 좌표가 오늘맵 서버로 전송되며 서버는 이를 저장하지 않아요.")
                 }
 
                 Section {
@@ -102,8 +102,17 @@ struct SupportStatusView: View {
         Item(name: "즐겨찾기, 최근 검색", detail: "기기 저장", available: true)
     ]
 
+    /// 서버 주소가 들어 있는 빌드에서만 쓸 수 있다. 실제 제공 여부는 서버에 등록된 인증키에 따라 화면에서 안내한다.
+    private let realtime = Item(
+        name: "지하철(수도권)·버스(서울 제외) 실시간 도착",
+        detail: TransitService.isConfigured
+            ? "서버가 공공 API를 중계해요. 서울 열린데이터광장, 국토교통부 TAGO"
+            : "이 빌드에는 서버 주소가 들어 있지 않아요.",
+        available: TransitService.isConfigured
+    )
+
     private let pending: [Item] = [
-        Item(name: "버스·지하철 실시간 도착", detail: "공공 API를 호출할 서버가 필요해요. API 키를 앱에 넣지 않기 위해서예요.", available: false),
+        Item(name: "서울 시내버스 실시간 도착", detail: "TAGO에 없어 서울시 버스 API를 따로 연결해야 해요.", available: false),
         Item(name: "대중교통 통합 경로(노선·환승·요금)", detail: "민간 경로 API의 요금과 상업 이용 조건 확인 뒤 연결해요.", available: false),
         Item(name: "자전거 경로", detail: "경로 공급자 확정 뒤 추가해요.", available: false),
         Item(name: "철도 시간표", detail: "서버 연결 뒤 시간표 기준으로 제공해요. 실시간 지연은 공개 데이터가 확인되지 않았어요.", available: false),
@@ -118,8 +127,10 @@ struct SupportStatusView: View {
         List {
             Section("지금 사용할 수 있어요") {
                 ForEach(available) { row($0) }
+                if realtime.available { row(realtime) }
             }
             Section("아직 연결되지 않았어요") {
+                if !realtime.available { row(realtime) }
                 ForEach(pending) { row($0) }
             }
         }
@@ -152,8 +163,10 @@ struct SourcesView: View {
                 LabeledContent("지도, 장소 검색", value: "Apple 지도")
                 LabeledContent("경로, 예상 소요 시간", value: "Apple 지도")
                 LabeledContent("일정", value: "기기 캘린더(EventKit)")
+                LabeledContent("지하철 실시간 도착", value: "서울 열린데이터광장")
+                LabeledContent("버스 정류장·실시간 도착", value: "국토교통부 TAGO")
             } footer: {
-                Text("경로와 소요 시간 옆에는 받아 온 시각을 함께 표시해요. 이 버전에는 실시간 대중교통 데이터가 없으며, 실시간처럼 보이는 값을 만들어 내지 않아요.")
+                Text("경로와 소요 시간 옆에는 받아 온 시각을 함께 표시해요. 실시간 도착 정보는 서버가 공공 API에서 받아 전달하며, 받지 못하면 값을 만들어 내지 않고 받지 못했다고 표시해요.")
             }
         }
         .navigationTitle("데이터 출처")

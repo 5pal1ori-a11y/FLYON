@@ -18,7 +18,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.navigation
         ITSAppUsesNonExemptEncryption: false   # HTTPS 표준 암호화만 사용
-        NSLocationWhenInUseUsageDescription: 현재 위치를 지도에 표시하고 목적지까지의 경로와 출발 시각을 계산하는 데 사용해요. 위치는 기기 안에서만 쓰고 저장하거나 보내지 않아요.
+        SupabaseProjectRef: $(SUPABASE_PROJECT_REF)
+        SupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        NSLocationWhenInUseUsageDescription: 현재 위치를 지도에 표시하고 목적지까지의 경로와 출발 시각을 계산하는 데 사용해요. 위치는 저장하지 않으며, 주변 버스 정류장을 찾을 때만 현재 좌표를 서버로 보내요.
         NSCalendarsFullAccessUsageDescription: 오늘 일정의 장소까지 이동 시간을 계산해 출발 시각을 알려 드리는 데 사용해요. 일정은 기기 안에서만 읽어요.
         UILaunchScreen:
           UIColorName: LaunchBackground
@@ -36,3 +38,5 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPABASE_PROJECT_REF: ""   # 빌드 시 주입 (GitHub Secrets). 비어 있으면 실시간 도착 화면이 미연결로 표시됨
+        SUPABASE_ANON_KEY: ""      # 빌드 시 주입 (공개 anon 키)
