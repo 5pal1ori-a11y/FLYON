@@ -1,0 +1,16 @@
+ok   health (200)
+ok   limits (200)
+ok   limits-no-device (400)
+ok   agent-no-device (400)
+ok   extract-docx (200)
+ok   extract-xlsx (200)
+ok   extract-garbage (422)
+ok   agent-calc (200)
+ok   agent-wiki (200)
+ok   agent-device (200)
+ok   calc answer contains 3,094,400
+ok   calc has answer event
+ok   wikipedia tool ran
+ok   wiki answer has source
+FAIL device tool
+ok   docx text

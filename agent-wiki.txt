@@ -1,0 +1,24 @@
+event: usage
+data: {"remaining_today":28,"daily_limit":30}
+
+event: plan
+data: {"mode":"task","title":"훈민정음 요약 및 출처","steps":["위키백과에서 훈민정음 항목 검색","문서 내용 분석하여 핵심 정보 추출","세 문장 분량의 요약 작성","출처 정보 명시"]}
+
+event: step
+data: {"id":"JRxNNkI7h","tool":"wikipedia_search","title":"위키백과 검색: 훈민정음","status":"running"}
+
+event: step
+data: {"id":"JRxNNkI7h","tool":"wikipedia_search","title":"위키백과 검색: 훈민정음","status":"done","detail":"문서 4건"}
+
+event: step
+data: {"id":"verify","tool":"verify","title":"결과 검증","status":"running"}
+
+event: step
+data: {"id":"verify","tool":"verify","title":"결과 검증","status":"done","detail":"근거와 대조 완료"}
+
+event: answer
+data: {"text":"위키백과에서 찾은 훈민정음의 내용을 세 문장으로 요약하면 다음과 같습니다.\n\n1. **훈민정음은 세종대왕이 1443년 창제하고 1446년 반포한 문자로, '백성을 가르치는 바른 소리'라는 뜻의 28개 낱자로 구성된 소리글자입니다.**\n2. **한자보다 배우고 쓰기 쉬워 널리 보급되어 오늘날 한국어의 공식 문자가 되었으며, 1908년경 주시경 선생에 의해 '한글'이라 불리게 되었습니다.**\n3. **창제 원리와 사용법을 해설한 『훈민정음 해례본』은 1940년 안동에서 약 500년 만에 발견되어 현재 간송미술관에 소장되어 있으며, 1962년 국보 70호, 1997년 유네스코 세계기록유산으로 지정되었습니다.**\n\n출처:\n- [훈민정음 - 위키백과](https://ko.wikipedia.org/wiki/%ED%9B%88%EB%AF%BC%EC%A0%95%EC%9D%8C)","sources":[{"title":"훈민정음 - 위키백과","url":"https://ko.wikipedia.org/wiki/%ED%9B%88%EB%AF%BC%EC%A0%95%EC%9D%8C"},{"title":"훈민정음 언해 - 위키백과","url":"https://ko.wikipedia.org/wiki/%ED%9B%88%EB%AF%BC%EC%A0%95%EC%9D%8C_%EC%96%B8%ED%95%B4"},{"title":"한글 - 위키백과","url":"https://ko.wikipedia.org/wiki/%ED%95%9C%EA%B8%80"},{"title":"세종 - 위키백과","url":"https://ko.wikipedia.org/wiki/%EC%84%B8%EC%A2%85"}],"verification":{"status":"passed","notes":[]},"failures":0}
+
+event: done
+data: {"status":"completed"}
+

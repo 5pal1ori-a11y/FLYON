@@ -1,0 +1,12 @@
+event: usage
+data: {"remaining_today":27,"daily_limit":30}
+
+event: plan
+data: {"mode":"task","title":"치과 예약 일정 등록","steps":["내일 오후 3시 치과 예약 정보를 확인합니다.","기기 캘린더에 해당 일정을 등록합니다."]}
+
+event: device_tools
+data: {"calls":[{"id":"dzgqO3MFB","name":"calendar_list_events","arguments":{"start":"2026-12-06T00:00","end":"2026-12-06T23:59"},"title":"캘린더 일정 확인"}],"state":"(생략)"}
+
+event: done
+data: {"status":"awaiting_device"}
+

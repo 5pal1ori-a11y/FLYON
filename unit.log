@@ -1,0 +1,136 @@
+TAP version 13
+# Subtest: 채팅: 계획만 세우고 바로 답한다 (검증 생략)
+ok 1 - 채팅: 계획만 세우고 바로 답한다 (검증 생략)
+  ---
+  duration_ms: 298.154137
+  type: 'test'
+  ...
+# Subtest: 작업: 계산 도구를 실제로 실행하고 검증을 거친다
+ok 2 - 작업: 계산 도구를 실제로 실행하고 검증을 거친다
+  ---
+  duration_ms: 2.384367
+  type: 'test'
+  ...
+# Subtest: 검증에서 문제가 나오면 고쳐 쓰고 그 사실을 알린다
+ok 3 - 검증에서 문제가 나오면 고쳐 쓰고 그 사실을 알린다
+  ---
+  duration_ms: 0.798943
+  type: 'test'
+  ...
+# Subtest: 도구 실패는 실패로 보고된다
+ok 4 - 도구 실패는 실패로 보고된다
+  ---
+  duration_ms: 0.803342
+  type: 'test'
+  ...
+# Subtest: 기기 도구: 상태를 돌려주고 멈춘 뒤, 결과를 받아 이어 간다
+ok 5 - 기기 도구: 상태를 돌려주고 멈춘 뒤, 결과를 받아 이어 간다
+  ---
+  duration_ms: 2.408963
+  type: 'test'
+  ...
+# Subtest: 권한을 켜지 않은 기기 도구는 쓸 수 없다
+ok 6 - 권한을 켜지 않은 기기 도구는 쓸 수 없다
+  ---
+  duration_ms: 0.708623
+  type: 'test'
+  ...
+# Subtest: 읽지 않은 주소가 답에 있으면 경고한다
+ok 7 - 읽지 않은 주소가 답에 있으면 경고한다
+  ---
+  duration_ms: 0.996755
+  type: 'test'
+  ...
+# Subtest: 모델 장애와 단계 초과는 오류로 끝난다
+ok 8 - 모델 장애와 단계 초과는 오류로 끝난다
+  ---
+  duration_ms: 1.50934
+  type: 'test'
+  ...
+# Subtest: 입력 정리: 길이 제한과 잘못된 상태 거절
+ok 9 - 입력 정리: 길이 제한과 잘못된 상태 거절
+  ---
+  duration_ms: 1.01498
+  type: 'test'
+  ...
+# Subtest: calc: 기본 연산과 우선순위
+ok 10 - calc: 기본 연산과 우선순위
+  ---
+  duration_ms: 1.772305
+  type: 'test'
+  ...
+# Subtest: calc: 백분율, 쉼표, 함수
+ok 11 - calc: 백분율, 쉼표, 함수
+  ---
+  duration_ms: 0.887951
+  type: 'test'
+  ...
+# Subtest: calc: 오류는 숨기지 않는다
+ok 12 - calc: 오류는 숨기지 않는다
+  ---
+  duration_ms: 0.68047
+  type: 'test'
+  ...
+# Subtest: table: 숫자 해석
+ok 13 - table: 숫자 해석
+  ---
+  duration_ms: 0.434257
+  type: 'test'
+  ...
+# Subtest: table: 통계
+ok 14 - table: 통계
+  ---
+  duration_ms: 1.445229
+  type: 'test'
+  ...
+# Subtest: table: 따옴표·탭 구분
+ok 15 - table: 따옴표·탭 구분
+  ---
+  duration_ms: 0.474022
+  type: 'test'
+  ...
+# Subtest: extract: DOCX 본문과 표
+ok 16 - extract: DOCX 본문과 표
+  ---
+  duration_ms: 28.669899
+  type: 'test'
+  ...
+# Subtest: extract: XLSX 시트와 통계 연결
+ok 17 - extract: XLSX 시트와 통계 연결
+  ---
+  duration_ms: 6.594867
+  type: 'test'
+  ...
+# Subtest: extract: ZIP 이 아니면 거절
+ok 18 - extract: ZIP 이 아니면 거절
+  ---
+  duration_ms: 0.808601
+  type: 'test'
+  ...
+# Subtest: web: HTML 에서 본문만
+ok 19 - web: HTML 에서 본문만
+  ---
+  duration_ms: 2.39186
+  type: 'test'
+  ...
+# Subtest: web: 내부 주소 차단
+ok 20 - web: 내부 주소 차단
+  ---
+  duration_ms: 1.67927
+  type: 'test'
+  ...
+# Subtest: provider: 응답 형식 정리, 내부 추론은 버린다
+ok 21 - provider: 응답 형식 정리, 내부 추론은 버린다
+  ---
+  duration_ms: 2.996869
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 402.481006
