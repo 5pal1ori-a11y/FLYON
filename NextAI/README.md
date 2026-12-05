@@ -23,8 +23,8 @@
 5. 진행 상황은 SSE 이벤트(`plan`, `step`, `device_tools`, `answer`, `error`, `usage`, `done`)로 앱에 전달된다.
 
 - **저장**: 대화·작업 기록·기억은 기기 안 파일에만 저장한다(파일 보호 적용). 서버는 하루 사용 횟수(임의 식별자의 해시)만 저장한다.
-- **모델**: `server/src/provider.js` 한 곳에서 고른다. 지금은 Workers AI 의 공개 가중치 모델(gpt-oss-120b, 실패 시 mistral-small-3.1)이다.
-  다른 공급자나 자체 모델로 바꿀 때 에이전트 코드는 고치지 않는다.
+- **모델**: `server/src/provider.js` 한 곳에서 고른다. 지금은 Workers AI 의 공개 가중치 모델 Qwen 3.8 (27B)이고, 실패하면 GLM 5.3, Mistral Small 3.1 순으로 넘어간다.
+  다른 공급자나 자체 모델로 바꿀 때 에이전트 코드는 고치지 않는다. 모델을 바꾸면 `server/test/live.mjs` 로 한국어 과제를 다시 확인한다.
 - **승인**: 어떤 도구가 승인이 필요한지는 앱의 `DeviceTools.approvalRequired` 가 정한다. 모델이나 서버 응답으로 건너뛸 수 없다.
 - **한도**: 기기당 하루 30회, 서비스 전체 하루 3,000회, IP 당 분당 30회 (`server/src/index.js`, `wrangler.toml`).
 

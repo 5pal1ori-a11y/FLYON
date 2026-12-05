@@ -1,11 +1,23 @@
 // 모델 공급자 추상화. 에이전트 코드는 여기의 chat() 만 부른다.
-// 지금은 Cloudflare Workers AI 의 공개 가중치 모델을 쓴다. 다른 공급자나 자체 모델로 바꿀 때는
+// 지금은 Cloudflare Workers AI 에서 돌아가는 공개 가중치 모델을 쓴다. 다른 공급자나 자체 모델로 바꿀 때는
 // 같은 모양({ text, toolCalls, truncated, model })을 돌려주는 run 함수만 바꾸면 된다.
 
 // 작업 등급별 모델 순서. 앞의 모델이 실패하면 다음 모델로 넘어간다.
+// 모두 가중치가 공개된 모델이다. (Qwen: Alibaba, GLM: Z.ai, Mistral Small: Mistral AI)
+const QWEN = "@cf/qwen/qwen3.8-27b";
+const GLM = "@cf/zai-org/glm-5.3";
+const MISTRAL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+
 export const MODEL_TIERS = {
-  main: ["@cf/openai/gpt-oss-120b", "@cf/mistralai/mistral-small-3.1-24b-instruct"],
-  fast: ["@cf/openai/gpt-oss-120b", "@cf/mistralai/mistral-small-3.1-24b-instruct"],
+  main: [QWEN, GLM, MISTRAL],
+  fast: [QWEN, GLM, MISTRAL],
+};
+
+// 모델별 추가 옵션. 긴 내부 추론을 끄면 응답이 몇 배 빨라지고 사용량도 줄어든다.
+// (계획·실행·검증을 단계로 나눠 두었기 때문에 모델 안의 긴 추론 없이도 결과가 같았다. test/live.mjs 로 확인)
+export const MODEL_OPTIONS = {
+  [QWEN]: { chat_template_kwargs: { enable_thinking: false } },
+  [GLM]: { reasoning_effort: "low" },
 };
 
 export class ModelError extends Error {}
@@ -48,16 +60,16 @@ export function normalize(out, model) {
   return { text, toolCalls, truncated: finish === "length", model, neurons: (out.usage && out.usage.neurons) || 0 };
 }
 
-export function makeProvider(run, tiers = MODEL_TIERS) {
+export function makeProvider(run, tiers = MODEL_TIERS, options = MODEL_OPTIONS) {
   return {
-    async chat({ tier = "main", messages, tools, schema, maxTokens = 4000, temperature = 0.3, effort }) {
+    async chat({ tier = "main", messages, tools, schema, maxTokens = 4000, temperature = 0.3 }) {
       const input = { messages, max_tokens: maxTokens, temperature };
       if (tools && tools.length) input.tools = tools;
       if (schema) input.response_format = { type: "json_schema", json_schema: { name: schema.name, schema: schema.schema } };
       let lastError = null;
       for (const model of tiers[tier] || tiers.main) {
         try {
-          const body = model.includes("gpt-oss") && effort ? { ...input, reasoning_effort: effort } : input;
+          const body = { ...input, ...(options[model] || {}) };
           const result = normalize(await run(model, body), model);
           if (!result.text && result.toolCalls.length === 0) throw new ModelError("모델이 빈 응답을 돌려주었습니다");
           return result;

@@ -149,7 +149,7 @@ async function makePlan(provider, req) {
     { role: "user", content: (context ? `이전 대화:\n${context}\n\n` : "") + `마지막 요청:\n${last.content.slice(0, 2000)}` },
   ];
   try {
-    const out = await provider.chat({ tier: "fast", messages, schema: PLAN_SCHEMA, maxTokens: 700, temperature: 0.2, effort: "low" });
+    const out = await provider.chat({ tier: "fast", messages, schema: PLAN_SCHEMA, maxTokens: 700, temperature: 0.2 });
     const plan = parseJson(out.text);
     if (!plan || typeof plan.title !== "string") return null;
     const steps = (Array.isArray(plan.steps) ? plan.steps : []).filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim().slice(0, 60)).slice(0, 6);
@@ -185,7 +185,7 @@ async function verifyAnswer(provider, req, state, answer) {
     },
     { role: "user", content: `요청:\n${request}\n\n근거:\n${evidence.join("\n\n").slice(0, 30000) || "(없음)"}\n\n비서의 답변:\n${answer.slice(0, 12000)}` },
   ];
-  const out = await provider.chat({ tier: "fast", messages, schema: VERIFY_SCHEMA, maxTokens: 900, temperature: 0, effort: "low" });
+  const out = await provider.chat({ tier: "fast", messages, schema: VERIFY_SCHEMA, maxTokens: 900, temperature: 0 });
   const parsed = parseJson(out.text);
   if (!parsed || typeof parsed.ok !== "boolean") throw new Error("검증 결과를 해석할 수 없습니다");
   const issues = (Array.isArray(parsed.issues) ? parsed.issues : []).filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim().slice(0, 200)).slice(0, 4);
