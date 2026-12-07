@@ -44,19 +44,34 @@ export class UI {
     $('btnCont').onclick = () => { g.sfx.init(); g.continueGame(); };
     $('btnHelpT').onclick = () => { this.fromTitle = true; this.openHelp(true); };
     $('btnSetT').onclick = () => { this.fromTitle = true; this.openSettings(true); };
+    const fe = document.documentElement;
+    if (fe.requestFullscreen || fe.webkitRequestFullscreen) {
+      $('btnFull').classList.remove('hidden');
+      $('btnFull').onclick = () => {
+        try {
+          const p = (fe.requestFullscreen || fe.webkitRequestFullscreen).call(fe);
+          const lock = () => { try { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) { /* 무시 */ } };
+          if (p && p.then) p.then(lock).catch(() => this.toast('전체 화면을 쓸 수 없는 환경이에요')); else lock();
+        } catch (e) { this.toast('전체 화면을 쓸 수 없는 환경이에요'); }
+      };
+    }
+    $('btnPortrait').onclick = () => document.body.classList.add('portraitOk');
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
     this.mm = $('minimap'); this.mmx = this.mm.getContext('2d');
     this.buildMapBase();
     this.showTitle();
+    const sub = document.querySelector('#title .sub');
+    if (sub && g.isTouch) sub.textContent = '폰·태블릿 · 화면을 가로로 돌려 주세요';
   }
 
   showTitle() {
     this.close(true);
-    $('title').classList.remove('hidden'); $('hud').classList.add('hidden');
+    $('title').classList.remove('hidden'); $('hud').classList.add('hidden'); document.body.classList.remove('playing');
     const s = this.g.hasSave() ? JSON.parse(localStorage.getItem('snowcat-night-v1') || 'null') : null;
     $('btnCont').disabled = !s;
     $('titleNote').textContent = s ? `저장: ${s.day}일차 · ${won(s.money)} · 평가 ${Math.round(s.rating)}` : '저장된 게임 없음';
   }
-  hideTitle() { $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); }
+  hideTitle() { $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); document.body.classList.add('playing'); }
 
   isOpen() { return !!this.cur; }
   open(kind, html) {
@@ -124,6 +139,7 @@ export class UI {
     else if (k === 'sens') s.sens = +el.value;
     else if (k === 'timeScale') s.timeScale = +el.value;
     else if (k === 'keysHint') s.keysHint = el.checked;
+    else if (k === 'touchUI') { s.touchUI = el.checked; this.g.touch.setVisible(s.touchUI); }
     this.g.saveSettings();
   }
 
@@ -276,6 +292,10 @@ export class UI {
         ${k('<kbd>L</kbd>', '작업등 켜기/끄기')}
         ${k('<kbd>Esc</kbd> / <kbd>P</kbd>', '일시정지 · <kbd>H</kbd> 이 도움말')}
       </div>
+      <h3>폰·태블릿(터치)</h3>
+      <div class="sub" style="line-height:1.7;margin:0">왼쪽 <b>조이스틱</b>: 위 전진 · 아래 후진 · 좌우 조향(살짝 밀면 천천히) · 오른쪽 <b>브레이크</b>는 누르고 있기<br>
+      <b>블레이드</b>·<b>틸러</b> 버튼으로 내리고 올리기 · <b>날▲▼</b> 높이 · <b>◀ ▶</b> 각도 · <b>기어 +/−</b><br>
+      빈 화면을 한 손가락으로 끌면 둘러보기, 두 손가락으로 벌리면 카메라 거리 · 오른쪽 위 <b>≡</b> 메뉴</div>
       <h3>정설하는 법</h3>
       <div class="sub" style="line-height:1.7;margin:0">
         1) 작업 지시판에서 슬로프를 수락하고, 화살표(➤)를 따라 이동합니다.<br>
@@ -299,6 +319,7 @@ export class UI {
         <div>마우스 감도</div><input type="range" min="0.3" max="2.5" step="0.1" value="${s.sens}" data-set="sens">
         <div>시간 배속</div><select data-set="timeScale">${[1, 2, 3].map(n => `<option value="${n}" ${s.timeScale === n ? 'selected' : ''}>${n}배 (실제 1초 = 게임 ${n}분)</option>`).join('')}</select>
         <div>조작 안내 표시</div><label><input type="checkbox" data-set="keysHint" ${s.keysHint ? 'checked' : ''}> 화면 아래 키 안내</label>
+        <div>터치 조작 버튼</div><label><input type="checkbox" data-set="touchUI" ${s.touchUI ? 'checked' : ''}> 조이스틱·버튼 표시 (폰·태블릿)</label>
       </div>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="pri" data-act="close">닫기</button></div>`);
     if (fromTitle) this.fromTitle = true;

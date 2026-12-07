@@ -8,6 +8,7 @@ import { Snowcat } from './vehicle.js';
 import { WX, WeatherFX, makeNight, wxAt } from './weather.js';
 import { Sfx } from './audio.js';
 import { UI } from './ui.js';
+import { TouchControls, isTouchDevice } from './touch.js';
 import { rng } from './noise.js';
 
 const SAVE_KEY = 'snowcat-night-v1';
@@ -60,7 +61,8 @@ export class Game {
     app.prepend(r.domElement);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
-    this.settings = Object.assign({ quality: 2, volume: 0.7, sens: 1, timeScale: 1, keysHint: true }, storeGet(SET_KEY) || {});
+    this.isTouch = isTouchDevice();
+    this.settings = Object.assign({ quality: this.isTouch ? 1 : 2, volume: 0.7, sens: 1, timeScale: 1, keysHint: !this.isTouch, touchUI: this.isTouch }, storeGet(SET_KEY) || {});
 
     this.snowMat = createSnowMaterial();
     this.grids = SLOPES.map(s => new SnowGrid(s, this.snowMat));
@@ -83,6 +85,8 @@ export class Game {
     this.applyQuality();
     this.ui = new UI(this);
     this.bindInput();
+    this.touch = new TouchControls(this);
+    this.touch.setVisible(!!this.settings.touchUI);
     window.addEventListener('resize', () => this.resize()); this.resize();
     this.last = performance.now();
     requestAnimationFrame(t => this.frame(t));
@@ -130,7 +134,8 @@ export class Game {
   // ---------- 설정 ----------
   applyQuality() {
     const q = this.settings.quality, r = this.renderer;
-    r.setPixelRatio(q === 0 ? 0.75 : q === 1 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+    const dpr = window.devicePixelRatio || 1;
+    r.setPixelRatio(q === 0 ? Math.min(dpr, 0.85) : q === 1 ? Math.min(dpr, this.isTouch ? 1.25 : 1) : Math.min(dpr, 1.5));
     r.shadowMap.enabled = q > 0;
     const sz = q === 2 ? 2048 : 1024, sun = this.world.sun;
     if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
@@ -386,16 +391,14 @@ export class Game {
     window.addEventListener('blur', () => { this.keys = {}; this.cam.dragging = false; });
     const cv = this.renderer.domElement;
     cv.addEventListener('contextmenu', e => e.preventDefault());
-    cv.addEventListener('mousedown', (e) => { this.sfx.init(); this.cam.dragging = true; this.cam.lx = e.clientX; this.cam.ly = e.clientY; });
+    cv.addEventListener('mousedown', (e) => {
+      if (this.isTouch && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return; this.sfx.init(); this.cam.dragging = true; this.cam.lx = e.clientX; this.cam.ly = e.clientY; });
     window.addEventListener('mouseup', () => { this.cam.dragging = false; });
     window.addEventListener('mousemove', (e) => {
       const c = this.cam;
       if (!c.dragging) return;
       const dx = e.clientX - c.lx, dy = e.clientY - c.ly; c.lx = e.clientX; c.ly = e.clientY;
-      const s = 0.005 * this.settings.sens;
-      c.yaw -= dx * s;
-      if (c.mode === 'cab') { c.yaw = clamp(c.yaw, -2.2, 2.2); c.fpPitch = clamp(c.fpPitch - dy * s, -0.9, 0.6); }
-      else c.pitch = clamp(c.pitch + dy * s, 0.05, 1.2);
+      this.lookDrag(dx, dy, 1);
     });
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -404,6 +407,14 @@ export class Game {
       if (e.shiftKey || this.cam.mode === 'free') { this.cam.dist = clamp(this.cam.dist + d * 1.5, 8, 45); return; }
       this.cat.bladeH = clamp(this.cat.bladeH - d * 0.05, -0.4, 0.9);
     }, { passive: false });
+  }
+
+  lookDrag(dx, dy, mul) {
+    const c = this.cam, s = 0.005 * this.settings.sens * mul;
+    c.yaw -= dx * s;
+    if (c.mode === 'cab') { c.yaw = clamp(c.yaw, -2.2, 2.2); c.fpPitch = clamp(c.fpPitch - dy * s, -0.9, 0.6); }
+    else c.pitch = clamp(c.pitch + dy * s, 0.05, 1.2);
+    this.lastLook = performance.now();
   }
 
   onKey(code) {
@@ -479,7 +490,12 @@ export class Game {
     if (k.ArrowDown) c.bladeH = Math.max(-0.4, c.bladeH - 0.5 * dt);
     if (k.KeyQ || k.ArrowLeft) c.bladeAngle = Math.max(-1, c.bladeAngle - 1.2 * dt);
     if (k.KeyE || k.ArrowRight) c.bladeAngle = Math.min(1, c.bladeAngle + 1.2 * dt);
-    const inp = { fwd: !!k.KeyW, back: !!k.KeyS, left: !!k.KeyA, right: !!k.KeyD, brake: !!k.Space };
+    const T = this.touch;
+    const inp = {
+      thr: clamp((k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0) + T.thr, -1, 1),
+      steer: clamp((k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0) + T.steer, -1, 1),
+      brake: !!k.Space || T.brake,
+    };
     this.acc += dt;
     const h = 1 / 60; let n = 0;
     while (this.acc >= h && n < 6) {
@@ -535,10 +551,11 @@ export class Game {
       return;
     }
     if (cm.mode === 'cab') { c.cabCamera(cam, cm.yaw, cm.fpPitch); return; }
-    if (!cm.dragging && Math.abs(c.v) > 1) cm.yaw *= Math.exp(-dt * 0.8);
+    if (!cm.dragging && Math.abs(c.v) > 1 && performance.now() - (this.lastLook || 0) > 1500) cm.yaw *= Math.exp(-dt * 0.8);
     const hd = c.yaw + cm.yaw, fx = Math.sin(hd), fz = -Math.cos(hd);
+    const dist = cm.dist * (cam.aspect < 1 ? 1.6 : 1);
     const tgt = new THREE.Vector3(c.x, c.y + 2.6, c.z);
-    const des = new THREE.Vector3(c.x - fx * cm.dist * Math.cos(cm.pitch), c.y + 2.6 + cm.dist * Math.sin(cm.pitch), c.z - fz * cm.dist * Math.cos(cm.pitch));
+    const des = new THREE.Vector3(c.x - fx * dist * Math.cos(cm.pitch), c.y + 2.6 + dist * Math.sin(cm.pitch), c.z - fz * dist * Math.cos(cm.pitch));
     const gy = this.groundAt(des.x, des.z) + 1.5;
     if (des.y < gy) des.y = gy;
     if (!cm.init) { cm.pos.copy(des); cm.init = true; } else cm.pos.lerp(des, 1 - Math.exp(-dt * 6));
@@ -568,7 +585,7 @@ export class Game {
     } else { this.winchLine.visible = false; this.anchor.visible = false; }
     if (this.mode === 'play' && this.shift) {
       this.hudT -= dt;
-      if (this.hudT <= 0) { this.hudT = 0.1; this.ui.hud(); }
+      if (this.hudT <= 0) { this.hudT = 0.1; this.ui.hud(); if (this.settings.touchUI) this.touch.refresh(); }
       this.mapT -= dt;
       if (this.mapT <= 0) { this.mapT = 0.5; this.ui.drawMinimap(); if (this.ui.cur === 'map') this.ui.drawBigMap(); }
     }

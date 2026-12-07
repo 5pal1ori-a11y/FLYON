@@ -214,9 +214,9 @@ export class Snowcat {
     const T = grip * GRAV * cosP + (this.winchActive ? 4.2 : 0);
 
     const gearMax = st.top / 3.6 * GEAR_RATIO[this.gear - 1];
-    let thr = (inp.fwd ? 1 : 0) - (inp.back ? 1 : 0);
+    let thr = inp.thr !== undefined ? inp.thr : (inp.fwd ? 1 : 0) - (inp.back ? 1 : 0);
     if (this.fuel <= 0) thr = 0;
-    const vT = thr > 0 ? gearMax : thr < 0 ? -gearMax * 0.6 : 0;
+    const vT = thr > 0 ? gearMax * thr : thr < 0 ? gearMax * 0.6 * thr : 0;
     let aCmd = clamp((vT - this.v) * 1.8, -3, 2.6);
     if (inp.brake) aCmd = clamp(-this.v / dt, -6, 6);
     const sgn = Math.abs(this.v) > 0.05 ? Math.sign(this.v) : 0;
@@ -234,7 +234,7 @@ export class Snowcat {
     this.lastA = (this.v - vOld) / dt;
 
     // 조향(좌우 궤도 속도차). 정지 상태에서도 제자리 회전 가능
-    const steer = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    const steer = inp.steer !== undefined ? inp.steer : (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
     let turnMax = st.turn * 0.8 * (1 - 0.3 * Math.min(1, Math.abs(this.v) / 7));
     if (this.fuel <= 0) turnMax = 0;
     if (this.slipping) turnMax *= 0.5;
