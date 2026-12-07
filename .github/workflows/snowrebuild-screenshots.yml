@@ -75,6 +75,7 @@ jobs:
           shoot 05-lift build
           shoot 06-report report
           shoot 07-help help
+          shoot 08-ride ride
           ls -la shots
 
       - name: Push screenshots to snow-screenshots branch

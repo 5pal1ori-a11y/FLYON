@@ -172,6 +172,8 @@ final class ResortSim {
     private var spawnAcc: Double = 0
     private var todayEvents: [(hour: Double, kind: DayEventKind)] = []
     private var missionTimer: Double = 0
+    /// 오늘 보상을 받은 직접 타기 횟수 (하루 3번까지 보상)
+    var ridesToday = 0
     private var snowparkTiles: Set<GridPos> = []
     private var icySlopes: Set<Int> = []
 
@@ -318,6 +320,7 @@ final class ResortSim {
 
     func startDay() {
         clock = 9
+        ridesToday = 0
         dayEnded = false
         stats = DayStats()
         spawnAcc = 0

@@ -7,6 +7,7 @@ enum Tool: Equatable {
     case lift(LiftKind)
     case building(BuildingKind)
     case demolish
+    case ride
 
     var group: Int {
         switch self {
@@ -15,6 +16,7 @@ enum Tool: Equatable {
         case .lift: return 2
         case .building: return 3
         case .demolish: return 4
+        case .ride: return 5
         }
     }
 }
@@ -42,6 +44,7 @@ enum SelAction: Hashable {
     case renovate(Int)
     case repair(Int)
     case demolish(DemolishTarget)
+    case ride(Int)
 }
 
 struct SelInfo {
@@ -106,6 +109,8 @@ final class GameStore: ObservableObject {
     @Published var showHelp = false
     @Published var hasSave = false
     @Published var saveSummary = ""
+    /// 3D 직접 타기 중이면 값이 있다
+    @Published var ride: RideController?
 
     /// 화면(SpriteKit)이 다시 그려야 할 표시가 바뀌면 올라간다
     var uiVersion = 0
@@ -199,7 +204,7 @@ final class GameStore: ObservableObject {
     /// SpriteKit 화면이 매 프레임 부른다
     func frame(_ dt: Double) {
         guard let sim else { return }
-        if report == nil && !showMenu && !showHelp && !paused {
+        if report == nil && !showMenu && !showHelp && !paused && ride == nil {
             sim.step(dt * Double(speed))
         }
         hudTimer += dt
@@ -403,8 +408,34 @@ final class GameStore: ObservableObject {
             }
         case .demolish(let t):
             proposeDemolish(t)
+        case .ride(let id):
+            startRide(id)
         }
         refreshSelection()
+        refreshHUD()
+    }
+
+    // MARK: 3D 직접 타기
+
+    func startRide(_ slopeId: Int) {
+        guard let sim, let slope = sim.slopeById[slopeId], slope.path.count >= 3 else {
+            showToast("이 코스는 너무 짧아서 탈 수 없어요")
+            return
+        }
+        ride?.stop()
+        pending = nil
+        ride = RideController(store: self, sim: sim, slope: slope)
+    }
+
+    func retryRide() {
+        guard let id = ride?.slope.id else { return }
+        startRide(id)
+    }
+
+    func endRide() {
+        ride?.stop()
+        ride = nil
+        tool = .browse
         refreshHUD()
     }
 
@@ -457,7 +488,7 @@ final class GameStore: ObservableObject {
             case .black: lines.append("전문가만 좋아해요. 초보는 넘어져요")
             }
             selInfo = SelInfo(title: "\(sl.difficulty.symbol) \(sl.name)", subtitle: "\(sl.difficulty.name) 코스", lines: lines,
-                              tint: sl.difficulty.color, actions: [.demolish(.slope(id))])
+                              tint: sl.difficulty.color, actions: [.ride(id), .demolish(.slope(id))])
         case .building(let id):
             guard let b = sim.s.buildings.first(where: { $0.id == id }) else { selInfo = nil; return }
             selInfo = SelInfo(title: "\(b.kind.emoji) \(b.kind.name)", subtitle: b.kind.rule,
@@ -501,6 +532,10 @@ final class GameStore: ObservableObject {
             }
         case "help":
             showHelp = true
+        case "ride":
+            if let sl = sim.s.slopes.first(where: { $0.difficulty >= .blue && $0.path.count > 12 }) ?? sim.s.slopes.first {
+                startRide(sl.id)
+            }
         case "skier":
             if let sk = sim.skiers.values.first(where: { if case .skiing = $0.phase { return true }; return false }) {
                 sk.thought = "최고의 코스! 😍"

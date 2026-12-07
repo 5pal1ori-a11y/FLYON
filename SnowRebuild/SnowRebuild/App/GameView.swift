@@ -46,6 +46,12 @@ struct GameView: View {
         .animation(.spring(duration: 0.3), value: store.report?.day)
         .sheet(isPresented: $store.showMenu) { ResortMenu(store: store) }
         .sheet(isPresented: $store.showHelp) { HelpView() }
+        .fullScreenCover(isPresented: Binding(get: { store.ride != nil }, set: { if !$0 { store.endRide() } })) {
+            if let ride = store.ride {
+                RideView(ride: ride, onClose: { store.endRide() }, onRetry: { store.retryRide() })
+                    .id(ObjectIdentifier(ride))
+            }
+        }
     }
 }
 
@@ -209,6 +215,7 @@ struct ToolPanel: View {
                 ToolButton(symbol: "scribble.variable", title: "코스", active: store.tool.group == 1) { store.tool = .slope }
                 ToolButton(symbol: "cablecar.fill", title: "리프트", active: store.tool.group == 2) { store.tool = .lift(lastLift) }
                 ToolButton(symbol: "house.fill", title: "건물", active: store.tool.group == 3) { store.tool = .building(lastBuilding) }
+                ToolButton(symbol: "figure.skiing.downhill", title: "직접 타기", active: store.tool.group == 5) { store.tool = .ride }
                 ToolButton(symbol: "trash.fill", title: "철거", active: store.tool.group == 4) { store.tool = .demolish }
             }
             .padding(6)
@@ -223,6 +230,7 @@ struct ToolPanel: View {
         case .lift(let k): return "\(k.name): 아래 정류장과 위 정류장을 차례로 누르세요"
         case .building(let k): return "\(k.emoji) \(k.rule)"
         case .demolish: return "철거할 것을 누르세요 (건설비 30% 환급)"
+        case .ride: return "⛷️ 타고 싶은 코스를 누르면 3D로 직접 내려가요!"
         }
     }
 }
@@ -237,7 +245,7 @@ struct ToolButton: View {
         Button(action: action) {
             VStack(spacing: 3) {
                 Image(systemName: symbol).font(.system(size: 18, weight: .bold))
-                Text(title).font(.system(size: 11, weight: .bold))
+                Text(title).font(.system(size: 10, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
@@ -415,6 +423,7 @@ struct SelectionCard: View {
         case .renovate: return "🛠 리모델링 \(won(ResortSim.renovateCost))"
         case .repair: return "🔧 수리 \(won(ResortSim.repairCost))"
         case .demolish: return "철거"
+        case .ride: return "⛷️ 직접 타기 (3D)"
         }
     }
 
@@ -423,6 +432,7 @@ struct SelectionCard: View {
         case .renovate: return Color(red: 0.16, green: 0.42, blue: 0.92)
         case .repair: return .orange
         case .demolish: return .red.opacity(0.85)
+        case .ride: return Color(red: 0.1, green: 0.65, blue: 0.4)
         }
     }
 }

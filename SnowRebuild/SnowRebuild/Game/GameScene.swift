@@ -266,6 +266,12 @@ final class GameScene: SKScene, UIGestureRecognizerDelegate {
             }
         case .building(let kind):
             store.placeBuilding(kind, at: tile)
+        case .ride:
+            if let sl = sim.slope(at: tile) {
+                store.startRide(sl.id)
+            } else {
+                store.showToast("타고 싶은 코스(색칠된 길)를 눌러 주세요")
+            }
         case .demolish:
             if let b = sim.building(at: tile) {
                 store.proposeDemolish(.building(b.id))

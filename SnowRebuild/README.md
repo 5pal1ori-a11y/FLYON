@@ -25,24 +25,26 @@ open SnowRebuild.xcodeproj
 | 날씨 | 맑음·흐림·눈·파우더 데이(손님 1.6배)·눈보라(11~13시 리프트 정지)·포근함(제설기 없는 코스 얼음판)·한파 |
 | 이벤트 | 🦶 예티 출몰(눌러서 사진 → 상금·소문), ⭐ 인플루언서(만족시키면 평점↑), 🚌 단체 강습생 20명, 🔧 리프트 고장(눌러서 수리), 🎆 불꽃놀이 |
 | 미션 | 낡은 리프트 손보기 → 초급 코스 → 스키하우스 → … → 평점 ★4.6 "전설의 설산"까지 12개. 깰 때마다 보상금 |
+| ⛷️ 직접 타기 (3D) | 도구 막대의 **직접 타기**를 누르고 코스를 고르면 SceneKit 3D로 그 코스를 직접 타고 내려갑니다. 화면을 좌우로 밀거나(또는 폰 기울이기) 방향 전환, 브레이크·점프 버튼. 눈꽃 코인, 깃발 문, 나무 충돌, 점프대 회전 트릭(180°마다 보너스). 도착하면 기록·별점·점수, 하루 3번까지 보상금. 지형·나무·리프트·건물·손님은 경영 화면과 같은 데이터 |
 | 시즌 | 40일. 끝나면 S~D 등급을 매기고 계속 운영할 수 있습니다 |
 
 ## 파일
 
 ```
 SnowRebuild/
-  App/   SnowRebuildApp(진입점·시작 화면) · GameStore(화면 상태·저장·데모) · GameView(HUD·도구·확인 카드)
+  App/   RideView(3D 직접 타기 화면) · SnowRebuildApp(진입점·시작 화면) · GameStore(화면 상태·저장·데모) · GameView(HUD·도구·확인 카드)
          ReportView(하루 결산·운영 메뉴·게임 방법)
   Game/  Core(격자·난수·지형 생성) · Model(난이도·리프트·건물·날씨·미션·저장 형식)
          Sim(손님·리프트·경제·이벤트 시뮬레이션, UI 없음) · GameScene(SpriteKit 그리기·제스처) · Art(코드로 그린 그림)
+         Ride3D(3D 직접 타기: 지형 메시·스키 물리·코인·깃발 문)
 ```
 
 ## 자동 빌드와 TestFlight
 
 - `.github/workflows/snowrebuild-build-check.yml`: `SnowRebuild/` 아래 파일이 main에 푸시되면 시뮬레이터용으로 컴파일만 해 봅니다.
-- `.github/workflows/snowrebuild-screenshots.yml`: `snow-*` 브랜치에 푸시하면 시뮬레이터에서 데모 화면 7장을 찍어 `snow-screenshots` 브랜치에 올립니다.
+- `.github/workflows/snowrebuild-screenshots.yml`: `snow-*` 브랜치에 푸시하면 시뮬레이터에서 데모 화면 8장을 찍어 `snow-screenshots` 브랜치에 올립니다.
 - `.github/workflows/testflight-snowrebuild.yml`: Actions 탭에서 **스노우 리빌드 TestFlight → Run workflow**를 누르거나, `SnowRebuild/RELEASE` 파일을 고쳐 main에 푸시하면 실행됩니다 (`snowrebuild-v*` 태그도 가능).
-- 버전은 **13.0**, 빌드 번호는 **80000 + 실행 번호**입니다 (다른 앱이 쓰는 0·1·2·3·4·5·6·7·9만대와 겹치지 않음).
+- 버전은 **13.1**(13.0 + 3D 직접 타기), 빌드 번호는 **80000 + 실행 번호**입니다 (다른 앱이 쓰는 0·1·2·3·4·5·6·7·9만대와 겹치지 않음).
 - 번들 ID는 다른 앱들처럼 `com.flight.flyon`을 같이 씁니다. TestFlight에서 설치하면 폰에 있던 다른 테스트 빌드를 덮어씁니다. 따로 두려면 App Store Connect에 새 앱(예: `com.flight.snowrebuild`)을 만들고 워크플로와 project.yml의 번들 ID를 바꾸면 됩니다.
 
 ## 출시 전 확인할 것 (법적 체크리스트)

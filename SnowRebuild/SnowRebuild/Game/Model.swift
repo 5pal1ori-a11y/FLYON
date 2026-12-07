@@ -405,6 +405,8 @@ struct ResortSave: Codable {
     var totalProfit: Double
     var seasonOver: Bool
     var history: [DayReport]
+    /// 직접 타기 코스별 최고 기록(초). 예전 저장 파일에는 없을 수 있다
+    var bestRuns: [String: Double]?
 }
 
 let seasonDays = 40

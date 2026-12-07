@@ -28,7 +28,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.flight.flyon   # 이 저장소의 다른 앱과 같은 FLYON 앱 자리(TestFlight)
         PRODUCT_NAME: SnowRebuild
-        MARKETING_VERSION: "13.0"   # 같은 앱 자리를 쓰는 다른 앱(NINTH 12.0)보다 높게 → TestFlight 기본 빌드가 스노우 리빌드
+        MARKETING_VERSION: "13.1"   # 같은 앱 자리를 쓰는 다른 앱(NINTH 12.0)보다 높게 → TestFlight 기본 빌드가 스노우 리빌드
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1"
