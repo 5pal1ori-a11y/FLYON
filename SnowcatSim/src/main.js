@@ -12,7 +12,7 @@ import { TouchControls, isTouchDevice } from './touch.js';
 import { rng } from './noise.js';
 
 const SAVE_KEY = 'snowcat-night-v1';
-const SET_KEY = 'snowcat-night-settings-v2';
+const SET_KEY = 'snowcat-night-settings-v3';
 export function storeGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 export function storeSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } }
 export function storeDel(k) { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } }
@@ -71,7 +71,7 @@ export class Game {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
     this.isTouch = isTouchDevice();
-    this.settings = Object.assign({ quality: 3, volume: 0.7, sens: 1, timeScale: 1, keysHint: !this.isTouch, touchUI: this.isTouch }, storeGet(SET_KEY) || {});
+    this.settings = Object.assign({ quality: 3, volume: 0.7, sens: 1, timeScale: 0.5, keysHint: !this.isTouch, touchUI: this.isTouch }, storeGet(SET_KEY) || {});
 
     this.snowMat = createSnowMaterial();
     this.grids = SLOPES.map(s => new SnowGrid(s, this.snowMat));
@@ -242,7 +242,7 @@ export class Game {
       base: s.pay,
       area: Math.round(area * 22 * s.mult),
       acc: Math.round(s.pay * clamp((acc - 0.7) / 0.3, 0, 1) * 0.35),
-      time: Math.round(s.pay * clamp((DEADLINE - sh.time) / 480, 0, 1) * 0.3),
+      time: Math.round(s.pay * clamp((DEADLINE - sh.time) / 240, 0, 1) * 0.3),
       mult, accVal: acc, areaVal: area, late: sh.time > DEADLINE,
     };
     let total = (b.base + b.area + b.acc + b.time) * mult;

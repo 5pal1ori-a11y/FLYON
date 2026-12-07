@@ -166,10 +166,10 @@ export class UI {
         ${btn}</div>`;
     }).join('');
     const radar = st.facilities.radar;
-    const fc = radar ? [1, 2].map(d => { const n = g.nightFor(st.day + d); return `<div>${d === 1 ? '내일' : '모레'} 밤: ${this.wxLine(n)}</div>`; }).join('') : '<div>기상 레이더를 사면 이틀 뒤 날씨까지 볼 수 있어요</div>';
+    const fc = radar ? [1, 2].map(d => { const n = g.nightFor(st.day + d); return `<div>${d === 1 ? '내일' : '모레'} 새벽: ${this.wxLine(n)}</div>`; }).join('') : '<div>기상 레이더를 사면 이틀 뒤 날씨까지 볼 수 있어요</div>';
     this.open('board', `
-      <h2>작업 지시판 — ${st.day}일차 밤</h2>
-      <div class="sub">오늘 밤 날씨: ${this.wxLine(sh.night)}<br>목표: 수락한 슬로프를 <b>정설률 ${TARGET * 100}%</b> 이상으로 · 마감 <b>06:00</b> · 근무 종료 07:00 · 미완료 시 위약금 10%</div>
+      <h2>작업 지시판 — ${st.day}일차 새벽</h2>
+      <div class="sub">오늘 새벽 날씨: ${this.wxLine(sh.night)}<br>목표: 수락한 슬로프를 <b>정설률 ${TARGET * 100}%</b> 이상으로 · 근무 00:00 시작 · 마감 <b>06:00</b> · 근무 종료 07:00 · 미완료 시 위약금 10%</div>
       <div class="grid2">${cards}</div>
       <h3>예보</h3><div class="sub" style="margin:0">${fc}</div>
       <div class="row" style="margin-top:16px;justify-content:flex-end">
@@ -246,11 +246,11 @@ export class UI {
       <tr><td><b>보유 자금</b></td><td class="money">${won(st.money)}</td></tr></table>
       <h3>슬로프 상태</h3><table class="rep">${sl}</table>
       <h3>스키장 평가</h3><div class="sub" style="margin:0">${Math.round(rep.before)} → <b>${Math.round(rep.after)}</b> (${word}) · 다음 근무 보수 배율 ×${g.ratingMult().toFixed(2)}<br>정설률이 높을수록 평가가 오르고, 평가가 높을수록 손님이 많아 슬로프가 더 빨리 망가져요.</div>
-      <h3>다음 밤 예보</h3><div class="sub" style="margin:0">${this.wxLine(n1)}</div>
+      <h3>다음 새벽 예보</h3><div class="sub" style="margin:0">${this.wxLine(n1)}</div>
       <div class="row" style="margin-top:16px;justify-content:flex-end">
         <button data-act="shop" data-arg="veh">상점·업그레이드</button>
         <button data-act="title">저장 후 타이틀로</button>
-        <button class="pri" data-act="next">${st.day}일차 밤 근무 시작</button>
+        <button class="pri" data-act="next">${st.day}일차 새벽 근무 시작</button>
       </div>`);
     this.shopFrom = 'report';
   }
@@ -317,7 +317,7 @@ export class UI {
         <div>그래픽 품질</div><select data-set="quality">${['낮음', '보통', '높음', '최고'].map((n, i) => `<option value="${i}" ${s.quality === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <div>소리 크기</div><input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-set="volume">
         <div>마우스 감도</div><input type="range" min="0.3" max="2.5" step="0.1" value="${s.sens}" data-set="sens">
-        <div>시간 배속</div><select data-set="timeScale">${[1, 2, 3].map(n => `<option value="${n}" ${s.timeScale === n ? 'selected' : ''}>${n}배 (실제 1초 = 게임 ${n}분)</option>`).join('')}</select>
+        <div>시간 배속</div><select data-set="timeScale">${[0.5, 1, 2].map(n => `<option value="${n}" ${s.timeScale === n ? 'selected' : ''}>${n === 0.5 ? '기본 (실제 2초 = 게임 1분)' : n + '배 (실제 ' + (n === 1 ? '1초 = 게임 1분' : '1초 = 게임 2분') + ')'}</option>`).join('')}</select>
         <div>조작 안내 표시</div><label><input type="checkbox" data-set="keysHint" ${s.keysHint ? 'checked' : ''}> 화면 아래 키 안내</label>
         <div>터치 조작 버튼</div><label><input type="checkbox" data-set="touchUI" ${s.touchUI ? 'checked' : ''}> 조이스틱·버튼 표시 (폰·태블릿)</label>
       </div>

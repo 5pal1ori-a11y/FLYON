@@ -5,7 +5,7 @@ export const OFF_DEPTH = 0.5;       // 정설 구역 밖 기본 적설(m)
 export const MAP = { x0: -305, x1: 215, t0: -145, t1: 515 }; // t = -z (산 위쪽이 +t)
 export const GROOM_Q = 0.6;         // 이 품질 이상이면 "정설 완료" 칸
 export const TARGET = 0.85;         // 작업 지시 목표 정설률
-export const SHIFT_START = 17 * 60; // 17:00
+export const SHIFT_START = 24 * 60; // 새벽 00:00
 export const DEADLINE = 30 * 60;    // 다음날 06:00
 export const SHIFT_END = 31 * 60;   // 다음날 07:00
 export const FUEL_PRICE = 350;     // 원/L

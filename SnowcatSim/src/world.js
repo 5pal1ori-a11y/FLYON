@@ -108,7 +108,7 @@ export class World {
   /** 시각·날씨에 따라 하늘/빛 갱신. 반환: 밤 정도(0~1) */
   updateSky(min, wx, camPos, focus, lightsFacility) {
     const tod = ((min % 1440) + 1440) % 1440;
-    const e = Math.sin(Math.PI * (tod - 440) / (1050 - 440)); // 07:20 일출 ~ 17:30 일몰
+    const e = Math.sin(Math.PI * (tod - 390) / (1050 - 390)); // 06:30 일출 ~ 17:30 일몰 (05시부터 여명)
     const day = smooth(-0.12, 0.25, e);
     const tw = Math.max(0, 1 - Math.abs(e) / 0.25) * (e > -0.3 ? 1 : 0);
     const night = 1 - day;
