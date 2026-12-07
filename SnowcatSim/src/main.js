@@ -12,13 +12,22 @@ import { TouchControls, isTouchDevice } from './touch.js';
 import { rng } from './noise.js';
 
 const SAVE_KEY = 'snowcat-night-v1';
-const SET_KEY = 'snowcat-night-settings';
+const SET_KEY = 'snowcat-night-settings-v2';
 export function storeGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 export function storeSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 불가 환경 */ } }
 export function storeDel(k) { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } }
 
+/** 종결 장비: 차량 4종 보유, 모든 업그레이드 최대, 시설 전부 설치 */
+function maxOut(st) {
+  st.owned = VEHICLES.map(v => v.id);
+  st.upgrades = {};
+  for (const v of VEHICLES) { st.upgrades[v.id] = {}; for (const u of UPGRADES) st.upgrades[v.id][u.id] = UPG_MAX; }
+  st.facilities = {}; for (const f of FACILITIES) st.facilities[f.id] = true;
+  if (!st.maxed) { st.current = 'winch'; st.maxed = true; }
+  return st;
+}
 function newState() {
-  return { money: 250000, day: 1, rating: 45, owned: ['std'], current: 'std', upgrades: { std: {} }, facilities: {}, totalEarned: 0, shifts: 0 };
+  return maxOut({ money: 250000, day: 1, rating: 45, owned: ['std'], current: 'std', upgrades: { std: {} }, facilities: {}, totalEarned: 0, shifts: 0 });
 }
 
 /** 블레이드·틸러가 튀기는 눈 */
@@ -62,7 +71,7 @@ export class Game {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
     this.isTouch = isTouchDevice();
-    this.settings = Object.assign({ quality: this.isTouch ? 1 : 2, volume: 0.7, sens: 1, timeScale: 1, keysHint: !this.isTouch, touchUI: this.isTouch }, storeGet(SET_KEY) || {});
+    this.settings = Object.assign({ quality: 3, volume: 0.7, sens: 1, timeScale: 1, keysHint: !this.isTouch, touchUI: this.isTouch }, storeGet(SET_KEY) || {});
 
     this.snowMat = createSnowMaterial();
     this.grids = SLOPES.map(s => new SnowGrid(s, this.snowMat));
@@ -74,7 +83,7 @@ export class Game {
     this.sfx = new Sfx(); this.sfx.setVolume(this.settings.volume);
     this.state = newState();
     this.world.setFacilities(this.state.facilities);
-    this.cat = new Snowcat(this.scene, VEHICLES[0], {});
+    this.cat = new Snowcat(this.scene, VEHICLES.find(v => v.id === this.state.current), this.state.upgrades[this.state.current]);
     this.env = { groundAt: (x, z) => this.groundAt(x, z), surfaceInfo: (x, z) => this.surfaceInfo(x, z), gridAt: (x, z) => this.gridAt(x, z) };
     this.resetCatToPad();
     this.buildWinch();
@@ -135,9 +144,12 @@ export class Game {
   applyQuality() {
     const q = this.settings.quality, r = this.renderer;
     const dpr = window.devicePixelRatio || 1;
-    r.setPixelRatio(q === 0 ? Math.min(dpr, 0.85) : q === 1 ? Math.min(dpr, this.isTouch ? 1.25 : 1) : Math.min(dpr, 1.5));
+    r.setPixelRatio(q === 0 ? Math.min(dpr, 0.85) : q === 1 ? Math.min(dpr, this.isTouch ? 1.25 : 1) : q === 2 ? Math.min(dpr, 1.5) : Math.min(dpr, 2));
     r.shadowMap.enabled = q > 0;
-    const sz = q === 2 ? 2048 : 1024, sun = this.world.sun;
+    const sz = q === 3 ? 4096 : q === 2 ? 2048 : 1024, sun = this.world.sun;
+    const area = q === 3 ? 95 : 70, sc = sun.shadow.camera;
+    sc.left = -area; sc.right = area; sc.top = area; sc.bottom = -area; sc.updateProjectionMatrix();
+    r.toneMappingExposure = q === 3 ? 1.08 : 1.0;
     if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     this.scene.traverse(o => { if (o.material) { const m = Array.isArray(o.material) ? o.material : [o.material]; m.forEach(mm => { mm.needsUpdate = true; }); } });
     this.fx.quality = q === 0 ? 0.35 : q === 1 ? 0.7 : 1;
@@ -165,7 +177,7 @@ export class Game {
   continueGame() {
     const s = storeGet(SAVE_KEY);
     if (!s) return this.newGame();
-    this.state = Object.assign(newState(), s);
+    this.state = maxOut(Object.assign(newState(), s));
     const st = this.state;
     this.grids.forEach((g, i) => {
       g.initSnow(st.day * 0.71 + i * 3.7);

@@ -314,7 +314,7 @@ export class UI {
     this.open('settings', `
       <h2>설정</h2>
       <div class="set">
-        <div>그래픽 품질</div><select data-set="quality">${['낮음', '보통', '높음'].map((n, i) => `<option value="${i}" ${s.quality === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <div>그래픽 품질</div><select data-set="quality">${['낮음', '보통', '높음', '최고'].map((n, i) => `<option value="${i}" ${s.quality === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <div>소리 크기</div><input type="range" min="0" max="1" step="0.05" value="${s.volume}" data-set="volume">
         <div>마우스 감도</div><input type="range" min="0.3" max="2.5" step="0.1" value="${s.sens}" data-set="sens">
         <div>시간 배속</div><select data-set="timeScale">${[1, 2, 3].map(n => `<option value="${n}" ${s.timeScale === n ? 'selected' : ''}>${n}배 (실제 1초 = 게임 ${n}분)</option>`).join('')}</select>
