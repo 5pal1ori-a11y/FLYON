@@ -81,8 +81,10 @@ jobs:
       - name: Push screenshots to snow-screenshots branch
         run: |
           set -euo pipefail
+          trap 'echo "::error::push step failed: $BASH_COMMAND"' ERR
+          echo "::notice::shots: $(ls -l shots | awk '{print $5, $9}' | tr '\n' ' ')"
           mkdir -p out
-          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "out/$(basename "${f%.png}").jpg" >/dev/null; done
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "out/$(basename "${f%.png}").jpg" >/dev/null 2>"$RUNNER_TEMP/sips.log" || echo "::error::sips failed $f $(head -c 300 "$RUNNER_TEMP/sips.log")"; done
           cd out
           git init -q -b snow-screenshots
           git config user.name "github-actions[bot]"
