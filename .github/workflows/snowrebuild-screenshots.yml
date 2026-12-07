@@ -1,0 +1,96 @@
+name: 스노우 리빌드 screenshots
+
+# 시뮬레이터에서 스노우 리빌드(디버그 빌드)을 데모 데이터로 띄워 주요 화면을 캡처한다. 비밀값 불필요.
+# 결과는 snow-screenshots 브랜치와 artifacts
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["snow-*"]
+    paths:
+      - "SnowRebuild/**"
+      - ".github/workflows/snowrebuild-screenshots.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    if: github.ref_name != 'snow-screenshots'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          cd SnowRebuild && xcodegen generate
+
+      - name: Build for simulator (Debug, no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SnowRebuild/SnowRebuild.xcodeproj \
+            -scheme SnowRebuild \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | tail -5
+
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E "error:" build.log | sort -u | head -60 | while IFS= read -r l; do echo "::error::$l"; done || true
+
+      - name: Boot simulator and capture
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+          c = c or [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          APP=$(find build/Build/Products/Debug-iphonesimulator -maxdepth 1 -name 'SnowRebuild.app' | head -1)
+          BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+
+          shoot() {  # $1 파일 이름, $2 화면 이름, $3 추가 인자(선택)
+            xcrun simctl terminate "$UDID" "$BID" || true
+            xcrun simctl launch "$UDID" "$BID" -screenshotScreen "$2" ${3:-}
+            sleep 12
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
+
+          shoot 01-menu menu
+          shoot 02-game game
+          shoot 03-skier skier
+          shoot 04-slope slope
+          shoot 05-lift build
+          shoot 06-report report
+          shoot 07-help help
+          ls -la shots
+
+      - name: Push screenshots to snow-screenshots branch
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1400 "$f" --out "out/$(basename "${f%.png}").jpg" >/dev/null; done
+          cd out
+          git init -q -b snow-screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -q -m "스노우 리빌드 screenshots (run ${{ github.run_id }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" snow-screenshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snow-screenshots
+          path: shots/*.png
+          retention-days: 7

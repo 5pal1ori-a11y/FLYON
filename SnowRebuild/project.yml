@@ -1,0 +1,36 @@
+name: SnowRebuild
+options:
+  bundleIdPrefix: com.flight
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: ko
+targets:
+  SnowRebuild:
+    type: application
+    platform: iOS
+    sources: [SnowRebuild]
+    info:
+      path: SnowRebuild/Info.plist
+      properties:
+        CFBundleDisplayName: 스노우 리빌드
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.simulation-games
+        ITSAppUsesNonExemptEncryption: false   # 네트워크·암호화 기능 없음
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flight.flyon   # 이 저장소의 다른 앱과 같은 FLYON 앱 자리(TestFlight)
+        PRODUCT_NAME: SnowRebuild
+        MARKETING_VERSION: "13.0"   # 같은 앱 자리를 쓰는 다른 앱(NINTH 12.0)보다 높게 → TestFlight 기본 빌드가 스노우 리빌드
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
