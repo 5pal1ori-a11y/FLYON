@@ -181,7 +181,7 @@ final class GameScene: SKScene, UIGestureRecognizerDelegate {
             placedCamera = true
             let s = fitScale
             cam.setScale(s)
-            cam.position = CGPoint(x: worldW / 2, y: size.height * s / 2 - T * 3)
+            cam.position = CGPoint(x: worldW / 2, y: size.height * s / 2 - T * 12)
         }
         clampCamera()
     }
@@ -193,18 +193,13 @@ final class GameScene: SKScene, UIGestureRecognizerDelegate {
     private func clampCamera() {
         let s = cam.xScale
         let halfW = size.width * s / 2, halfH = size.height * s / 2
-        let mx = T * 1.5, my = T * 5
+        // 위쪽 HUD와 아래쪽 도구 막대에 가려지는 만큼 지도 밖까지 움직일 수 있게 한다
+        let mx = T * 1.5, top = T * 9, bottom = T * 12
         var p = cam.position
-        if halfW * 2 >= worldW + mx * 2 {
-            p.x = worldW / 2
-        } else {
-            p.x = min(max(p.x, halfW - mx), worldW - halfW + mx)
-        }
-        if halfH * 2 >= worldH + my * 2 {
-            p.y = worldH / 2
-        } else {
-            p.y = min(max(p.y, halfH - my), worldH - halfH + my)
-        }
+        let loX = halfW - mx, hiX = worldW - halfW + mx
+        p.x = loX > hiX ? (loX + hiX) / 2 : min(max(p.x, loX), hiX)
+        let loY = halfH - bottom, hiY = worldH - halfH + top
+        p.y = loY > hiY ? (loY + hiY) / 2 : min(max(p.y, loY), hiY)
         cam.position = p
     }
 
