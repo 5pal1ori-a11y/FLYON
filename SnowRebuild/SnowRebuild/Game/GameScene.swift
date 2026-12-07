@@ -630,8 +630,8 @@ final class GameScene: SKScene, UIGestureRecognizerDelegate {
         switch store.tool {
         case .slope:
             var spots: [(GridPos, UIColor, String)] = []
-            for l in sim.s.lifts { spots.append((l.top, .systemGreen, "시작")) }
-            for l in sim.s.lifts where !sim.s.terrain.nearBase(l.bottom) { spots.append((l.bottom, .systemBlue, "도착")) }
+            for l in sim.s.lifts { spots.append((l.top, UIColor.systemGreen, "시작")) }
+            for l in sim.s.lifts where !sim.s.terrain.nearBase(l.bottom) { spots.append((l.bottom, UIColor.systemBlue, "도착")) }
             for (p, col, text) in spots {
                 let ring = SKShapeNode(circleOfRadius: T * 1.6)
                 ring.strokeColor = col

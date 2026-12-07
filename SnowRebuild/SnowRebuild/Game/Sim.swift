@@ -332,20 +332,20 @@ final class ResortSim {
         demandToday = computeDemand()
         todayEvents = []
         if s.day == 2 || Double.random(in: 0..<1) < 0.3 {
-            todayEvents.append((Double.random(in: 10...14.5), .yeti))
+            todayEvents.append((hour: Double.random(in: 10...14.5), kind: DayEventKind.yeti))
         }
         if s.day >= 3 && Double.random(in: 0..<1) < 0.25 {
-            todayEvents.append((Double.random(in: 10...12.5), .vip))
+            todayEvents.append((hour: Double.random(in: 10...12.5), kind: DayEventKind.vip))
         }
         if s.day >= 2 && Double.random(in: 0..<1) < 0.22 {
-            todayEvents.append((Double.random(in: 9.8...11.5), .group))
+            todayEvents.append((hour: Double.random(in: 9.8...11.5), kind: DayEventKind.group))
         }
         let anyOld = s.lifts.contains { $0.old }
         if !s.lifts.isEmpty && Double.random(in: 0..<1) < (anyOld ? 0.55 : 0.18) {
-            todayEvents.append((Double.random(in: 10...15), .breakdown))
+            todayEvents.append((hour: Double.random(in: 10...15), kind: DayEventKind.breakdown))
         }
         if nightOpen && s.day % 3 == 0 {
-            todayEvents.append((19.5, .fireworks))
+            todayEvents.append((hour: 19.5, kind: DayEventKind.fireworks))
         }
         todayEvents.sort { $0.hour < $1.hour }
         structureVersion += 1
@@ -754,6 +754,7 @@ final class ResortSim {
         guard let pick = chooseSlope(sk, options) else {
             say(sk, "내려갈 코스가 없어요 😟", voice: true)
             sk.satisfaction -= 15
+            sk.runsLeft -= 1
             sk.phase = .riding(lift: lift.id, t: 0, down: true)
             return
         }
@@ -761,6 +762,7 @@ final class ResortSim {
             say(sk, "너무 어려워요 😱", voice: true)
             sk.satisfaction -= 8
             if Double.random(in: 0..<1) < 0.4 {
+                sk.runsLeft -= 1
                 sk.phase = .riding(lift: lift.id, t: 0, down: true)
                 return
             }
