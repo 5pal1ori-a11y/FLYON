@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스노우캣: 야간 정설반</title>
+<style>
+  :root { --bg: rgba(12,18,28,.82); --line: rgba(255,255,255,.14); --acc: #ff8a2a; --ok: #3ad07a; --bad: #ff5b4d; --txt: #eef3f8; --mut: #9fb0c3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1220; color: var(--txt); font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; user-select: none; }
+  #app { position: fixed; inset: 0; }
+  #app canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: rgba(255,255,255,.08); border-radius: 8px; padding: 9px 14px; }
+  button:hover:not(:disabled) { background: rgba(255,255,255,.18); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.pri { background: var(--acc); border-color: var(--acc); color: #1a0d00; font-weight: 700; }
+  button.pri:hover:not(:disabled) { background: #ffa04f; }
+  button.ok { background: #1f8f4a; border-color: #2fb562; }
+  /* HUD */
+  #hud { position: absolute; inset: 0; pointer-events: none; }
+  #top { position: absolute; top: 10px; left: 12px; display: flex; gap: 8px; font-size: 14px; }
+  .chip { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; white-space: nowrap; }
+  .chip b { font-variant-numeric: tabular-nums; }
+  #obj { position: absolute; top: 48px; left: 12px; max-width: 46vw; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  #arrow { display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; font-size: 18px; color: var(--acc); }
+  #orders { position: absolute; top: 84px; left: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .ord { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; width: 230px; }
+  .bar { height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; overflow: hidden; margin-top: 3px; position: relative; }
+  .bar i { display: block; height: 100%; background: var(--ok); }
+  .bar em { position: absolute; top: -2px; width: 2px; height: 10px; background: #fff; left: 85%; }
+  #minimap { position: absolute; top: 10px; right: 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10,16,26,.6); }
+  #dash { position: absolute; left: 12px; bottom: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: flex; gap: 14px; align-items: flex-end; }
+  #spd { font-size: 36px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  .lab { font-size: 11px; color: var(--mut); }
+  #gear { font-size: 22px; font-weight: 700; }
+  #fuelBar { width: 110px; height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
+  #fuelBar i { display: block; height: 100%; background: #f5c84b; }
+  #tools { position: absolute; right: 12px; bottom: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; display: grid; grid-template-columns: auto auto; gap: 3px 12px; }
+  #tools .on { color: var(--ok); font-weight: 700; } #tools .off { color: var(--mut); }
+  #bladeMeter { width: 80px; height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; position: relative; display: inline-block; vertical-align: middle; }
+  #bladeMeter i { position: absolute; top: -3px; width: 4px; height: 12px; background: var(--acc); border-radius: 2px; }
+  #bladeMeter em { position: absolute; top: -3px; width: 1px; height: 12px; background: #fff; }
+  #flags { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); display: flex; gap: 8px; }
+  .flag { background: rgba(200,40,30,.85); border-radius: 6px; padding: 5px 10px; font-weight: 700; font-size: 14px; }
+  .flag.y { background: rgba(200,140,20,.9); }
+  #prompt { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); pointer-events: auto; }
+  #prompt button { background: rgba(255,138,42,.92); color: #1a0d00; font-weight: 700; border: 0; }
+  #toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+  .toast { background: rgba(10,16,26,.92); border: 1px solid var(--line); border-left: 4px solid var(--acc); border-radius: 8px; padding: 8px 14px; font-size: 14px; animation: tin .25s ease-out; }
+  .toast.good { border-left-color: var(--ok); } .toast.bad { border-left-color: var(--bad); }
+  @keyframes tin { from { opacity: 0; transform: translateY(-8px); } }
+  #keys { transition: opacity .6s; position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font-size: 11.5px; line-height: 1.9; color: var(--mut); background: rgba(10,16,26,.55); border-radius: 8px; padding: 4px 10px; width: max-content; max-width: calc(100vw - 540px); text-align: center; }
+  kbd { display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid rgba(255,255,255,.35); border-bottom-width: 2px; border-radius: 4px; font-size: 11px; text-align: center; color: var(--txt); background: rgba(255,255,255,.06); }
+  /* 패널 */
+  .panel { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4,8,14,.55); backdrop-filter: blur(3px); }
+  .card { background: rgba(14,20,32,.96); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; width: min(860px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .card h2 { margin: 0 0 4px; font-size: 22px; } .card h3 { margin: 16px 0 8px; font-size: 16px; color: #ffd2ad; }
+  .sub { color: var(--mut); font-size: 13px; margin-bottom: 12px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .item { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: rgba(255,255,255,.03); }
+  .item.sel { border-color: var(--acc); background: rgba(255,138,42,.08); }
+  .item .t { font-weight: 700; font-size: 15px; } .item .d { color: var(--mut); font-size: 12.5px; margin: 4px 0 8px; line-height: 1.45; }
+  .stat { font-size: 12.5px; color: #cfe0f0; line-height: 1.6; }
+  .tabs { display: flex; gap: 6px; margin: 10px 0; } .tabs button.act { background: var(--acc); color: #1a0d00; border-color: var(--acc); font-weight: 700; }
+  table.rep { width: 100%; border-collapse: collapse; font-size: 14px; } table.rep td { padding: 5px 4px; border-bottom: 1px solid var(--line); } table.rep td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .plus { color: var(--ok); } .minus { color: var(--bad); }
+  .money { font-weight: 800; color: #ffd166; }
+  #title { background: radial-gradient(ellipse at 50% 30%, rgba(20,40,70,.35), rgba(3,6,12,.8)); }
+  #title .card { text-align: center; width: min(560px, 92vw); }
+  #title h1 { font-size: 40px; margin: 6px 0 2px; letter-spacing: -1px; } #title h1 span { color: var(--acc); }
+  #title .menu { display: flex; flex-direction: column; gap: 10px; margin: 20px auto 6px; width: 260px; }
+  #title .menu button { padding: 12px; font-size: 16px; }
+  .keyhelp { display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; font-size: 14px; } .keyhelp div:nth-child(odd) { text-align: right; }
+  .set { display: grid; grid-template-columns: 160px 1fr; gap: 10px 14px; align-items: center; font-size: 14px; }
+  input[type=range] { width: 100%; }
+  #mapCanvas { width: 100%; max-height: 70vh; object-fit: contain; background: #0d1522; border-radius: 10px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--mut); margin-top: 8px; flex-wrap: wrap; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  .badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,.1); margin-left: 6px; font-weight: 600; }
+  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; color: var(--mut); background: #0b1220; }
+  #err { position: absolute; left: 10px; bottom: 10px; right: 10px; color: #ffb4a8; font-size: 12px; white-space: pre-wrap; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud" class="hidden">
+    <div id="top">
+      <div class="chip">🕒 <b id="clock">17:00</b></div>
+      <div class="chip" id="wx">☀️ 맑음</div>
+      <div class="chip"><b id="day">1</b>일차</div>
+      <div class="chip money" id="money">₩0</div>
+      <div class="chip">스키장 평가 <b id="rating">50</b></div>
+    </div>
+    <div id="obj" class="chip"><span id="arrow">➤</span><span id="objTxt"></span></div>
+    <div id="orders"></div>
+    <canvas id="minimap" width="160" height="203"></canvas>
+    <div id="flags"></div>
+    <div id="prompt"></div>
+    <div id="dash">
+      <div><div id="spd">0</div><div class="lab">km/h</div></div>
+      <div><div id="gear">2</div><div class="lab">기어</div></div>
+      <div><div class="lab">연료 <span id="fuelTxt"></span></div><div id="fuelBar"><i></i></div><div class="lab" id="loc" style="margin-top:4px"></div></div>
+    </div>
+    <div id="tools">
+      <span class="lab">블레이드</span><span id="bladeTxt"></span>
+      <span class="lab">날 높이</span><span><span id="bladeMeter"><em style="left:25%"></em><i></i></span> <span id="bladeH"></span></span>
+      <span class="lab">날 각도</span><span id="bladeAng"></span>
+      <span class="lab">틸러</span><span id="tillerTxt"></span>
+      <span class="lab" id="winchLab">윈치</span><span id="winchTxt"></span>
+      <span class="lab">시점</span><span id="camTxt"></span>
+    </div>
+    <div id="keys"></div>
+    <div id="toast"></div>
+  </div>
+
+  <div id="title" class="panel">
+    <div class="card">
+      <div class="sub" style="margin:0">PC · 키보드와 마우스</div>
+      <h1>스노우캣: <span>야간 정설반</span></h1>
+      <div class="sub">스키장이 문을 닫으면 당신의 근무가 시작됩니다.<br>제설차를 몰고 울퉁불퉁한 슬로프를 아침까지 매끈하게 정설하세요.</div>
+      <div class="menu">
+        <button class="pri" id="btnNew">새로 시작</button>
+        <button id="btnCont">이어하기</button>
+        <button id="btnHelpT">조작법</button>
+        <button id="btnSetT">설정</button>
+      </div>
+      <div class="sub" id="titleNote" style="margin-top:12px"></div>
+    </div>
+  </div>
+  <div id="panel" class="panel hidden"><div class="card" id="panelCard"></div></div>
+  <div id="loading">스키장을 만드는 중…</div>
+  <div id="err"></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>

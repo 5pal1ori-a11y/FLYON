@@ -1,0 +1,17 @@
+{
+  "name": "snowcat-sim",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "3D 스키장 제설차(스노우캣) 정설 시뮬레이터 - PC 브라우저",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020 --outfile=dist/game.js && cp index.html dist/index.html",
+    "dev": "esbuild src/main.js --bundle --format=iife --target=es2020 --outfile=dist/game.js --sourcemap && cp index.html dist/index.html"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}
